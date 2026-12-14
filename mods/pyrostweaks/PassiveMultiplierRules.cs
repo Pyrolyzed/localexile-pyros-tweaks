@@ -49,7 +49,16 @@ public static class PassiveMultiplierRules
         "additional_maximum_all_elemental_resistances_%", "base_mana_cost_-%", "base_movement_velocity_+%", "base_projectile_speed_+%",
         "base_resist_all_elements_%", "base_spell_damage_%_suppressed", "dexterity_+%", "elemental_damage_+%",
         "flask_life_recovery_rate_+%", "max_frenzy_charges", "maximum_life_+%", "self_offering_effect_+%",
-        "skill_effect_duration_+%", "warcry_cooldown_speed_+%",
+        "warcry_cooldown_speed_+%",
+    };
+
+    /// <summary>Node stats whose either sign is what the node is for, never a drawback: skill effect duration, which the
+    /// tree raises (Duration Mastery's "10% more") or lowers on purpose (Window of Opportunity's "15% reduced", the Duration
+    /// Mastery's "10% less") for skills that are better shorter. Both signs take the passive multiplier.</summary>
+    static readonly HashSet<string> EitherSignIsGood = new(StringComparer.Ordinal)
+    {
+        "skill_effect_duration_+%", "passive_mastery_more_skill_effect_duration_+%_final",
+        "passive_mastery_less_skill_effect_duration_+%_final",
     };
 
     /// <summary>For a stat no item mod has: words in its id that mean less is better for the player (damage taken, effects
@@ -68,7 +77,7 @@ public static class PassiveMultiplierRules
     /// better (<see cref="LowerIsBetter"/>).</summary>
     public static bool IsDownside(string statId, int value)
     {
-        if (value == 0) return false;
+        if (value == 0 || EitherSignIsGood.Contains(statId)) return false;
         if (NegativeIsGood.Contains(statId)) return value > 0;
         if (PositiveIsGood.Contains(statId) || statId.EndsWith("_-%", StringComparison.Ordinal) || value > 0) return value < 0;
         return !LowerIsBetter.Any(w => statId.Contains(w, StringComparison.Ordinal));
