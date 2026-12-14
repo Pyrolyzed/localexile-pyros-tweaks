@@ -12,6 +12,7 @@ Pyrolyzed's LocalExile tweaks in one mod. Each feature has its own section in Wa
 | Gamble Prices by Character Level | Gold gambling priced by the current character's level |
 | Gold Pickup Radius | Multiplies how far away gold is picked up by itself |
 | Genesis Tree 3.27 | The Genesis Tree's 52 nerfed nodes at their 3.27 values, more points per sub-tree |
+| Hide Phasing Visual | Phasing without its blue effect on the character; the buff icon stays (off by default) |
 | Ignore Attribute Requirements | Items and gems ask for no attributes (off by default); attributes keep their bonuses |
 | Pack Scaling | Pack count, pack size, magic and rare monsters: multipliers and flat amounts |
 | Passive Multiplier | Passive tree, Atlas tree, ascendancy, mastery and drawback multipliers, with matching tooltips |
@@ -20,7 +21,7 @@ Pyrolyzed's LocalExile tweaks in one mod. Each feature has its own section in Wa
 | Stash Limits | Gem and Flask tabs up to 255 rows, special tab stacks up to 65,535 |
 
 Server changes apply when a setting is saved (the mod reloads). Client changes (tooltips, unlocked tiers, the Foulborn
-tab setting, Auto-Level Gems' Shift+click) apply at the next game start.
+tab setting, the Phasing visual, Auto-Level Gems' Shift+click) apply at the next game start.
 
 It replaces the separate mods AutoLevelGems, CosmeticTiers, ExperienceMultiplier, FoulbornAffinity,
 GambleCharacterLevel, Genesis327, PackScaling, PassiveMultiplier and StashLimits: uninstall those first.
@@ -52,7 +53,7 @@ GambleCharacterLevel, Genesis327, PackScaling, PassiveMultiplier and StashLimits
      Not `mods\pyrostweaks`: that's the source, and Waypoint refuses its `Client\` folder.
 
 3. Start the game twice. The first start builds the replaced client tables (cosmetic tiers, the Foulborn affinity,
-   the Genesis Tree's tooltips) from your own client into `Client\Mods\pyrostweaks\built\`; some show at once, the
+   the Genesis Tree's tooltips, the Phasing visual) from your own client into `Client\Mods\pyrostweaks\built\`; some show at once, the
    rest from the second start. No game data is shipped.
 
 ## Releasing

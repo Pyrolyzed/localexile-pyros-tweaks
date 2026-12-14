@@ -5,7 +5,7 @@ using PyrosTweaksShared;
 namespace PyrosTweaksClient;
 
 /// <summary>
-/// The replaced client tables (Cosmetic Tiers, Foulborn Affinity, Genesis Tree), built when the game starts from the
+/// The replaced client tables (Cosmetic Tiers, Foulborn Affinity, Genesis Tree, Hide Phasing Visual), built when the game starts from the
 /// client's stock tables (<see cref="ClientTableBuilder"/>) into Client/Mods/pyrostweaks/built/, so the mod ships no game
 /// data. The ones whose feature is on are copied into files/, which LECE serves from the client's first read; the server
 /// half keeps files/ in step with the settings before the client starts. A table that only now appears in files/ is also
@@ -79,6 +79,7 @@ public static class ClientTables
             PyrosTweaks.FoulbornAffinity => ClientTableBuilder.FoulbornAffinityTable(stock),
             PyrosTweaks.GenesisTree => files.ReadStockGameFile("Data/Stats.datc64") is { } stats
                 ? ClientTableBuilder.GenesisTree(stock, stats, ClientTableBuilder.GenesisValues()) : null,
+            PyrosTweaks.HidePhasingVisual => ClientTableBuilder.HidePhasingVisual(stock),
             _ => null,
         };
     }

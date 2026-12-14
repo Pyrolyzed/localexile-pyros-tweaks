@@ -65,6 +65,13 @@
         "miscPoints": {"type": "integer", "default": 4, "min": 0, "max": 8, "label": "Misc points", "description": "Points the Mysterious (Misc) sub-tree earns in all (3.29 and 3.28: 3; 8 allocates every node). 3.27 gave at least 3; its exact number is not published.", "when": {"enabled": true}}
       }
     },
+    "hidePhasingVisual": {
+      "type": "group", "label": "Hide Phasing Visual",
+      "description": "Phasing no longer shows its blue effect on your character (from kills, Rampage, Quartz Flasks and the like). Phasing itself and its buff icon stay; a Quartz Flask with a flask effect cosmetic still shows that cosmetic. Takes effect at the next game start (off by default).",
+      "settings": {
+        "enabled": {"type": "bool", "default": false, "label": "Enabled", "description": "Turns Hide Phasing Visual on or off."}
+      }
+    },
     "ignoreAttributeRequirements": {
       "type": "group", "label": "Ignore Attribute Requirements",
       "description": "Items and gems ask for no Strength, Dexterity or Intelligence, like Supreme Ostentation, but your attributes still give their bonuses (life, accuracy, mana...). Level requirements stay. Applies when you next equip something or enter an area.",

@@ -151,6 +151,28 @@ public static class ClientTableBuilder
         return result;
     }
 
+    /// <summary>The BuffVisuals rows of the Phasing look: raider_phasing_buff, the visual LocalExile gives every Phasing
+    /// buff (kills, Rampage, timed sources, a Quartz Flask without a flask effect cosmetic), whose only effect is the
+    /// blue phase_flask/phase.epk. The Phasing buff's own row is just the icon.</summary>
+    public static readonly string[] PhasingVisuals = ["raider_phasing_buff"];
+
+    /// <summary>BuffVisuals with the Phasing look's effect list (EPKFiles1) emptied, so Phasing keeps its icon but shows no
+    /// effect on the character. Rows (244 bytes): Id (string) at 0, EPKFiles1 (string array: u64 count, u64 offset) at 16.
+    /// Only the count changes.</summary>
+    public static byte[] HidePhasingVisual(byte[] file)
+    {
+        const int RowLength = 244, Id = 0, EpkFiles1 = 16;
+        var table = Dat.Parse(file, RowLength, "BuffVisuals");
+        var left = new HashSet<string>(PhasingVisuals, StringComparer.Ordinal);
+        for (int r = 0; r < table.Rows && left.Count > 0; r++)
+            if (left.Remove(table.String(r, Id))) table.SetU64(r, EpkFiles1, 0);
+        if (left.Count > 0) throw new InvalidDataException($"Not in this client's BuffVisuals: {string.Join(", ", left)}.");
+
+        var result = (byte[])file.Clone();
+        table.Fixed.CopyTo(result, 4);
+        return result;
+    }
+
     static int Rows(byte[] file, int rowLength, string name, out int boundary)
     {
         int rows = file.Length >= 4 ? BinaryPrimitives.ReadInt32LittleEndian(file) : -1;

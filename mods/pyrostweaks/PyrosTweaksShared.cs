@@ -12,7 +12,8 @@ public static class PyrosTweaks
     /// <summary>The settings groups (settings.json), one per feature.</summary>
     public const string AutoLevelGems = "autoLevelGems", CosmeticTiers = "cosmeticTiers", Experience = "experience",
         FoulbornAffinity = "foulbornAffinity", GambleCharacterLevel = "gambleCharacterLevel", GenesisTree = "genesisTree",
-        PackScaling = "packScaling", PassiveMultiplier = "passiveMultiplier", StashLimits = "stashLimits";
+        HidePhasingVisual = "hidePhasingVisual", PackScaling = "packScaling", PassiveMultiplier = "passiveMultiplier",
+        StashLimits = "stashLimits";
 
     /// <summary>The client mod's folder (Client/Mods/pyrostweaks) from the LocalExile folder.</summary>
     public static string ClientModDir(string localExileRoot) => Path.Combine(localExileRoot, "Client", "Mods", ModId);
@@ -25,6 +26,7 @@ public static class PyrosTweaks
         (CosmeticTiers, "Data/TieredMicrotransactions.datc64"),
         (FoulbornAffinity, "Data/StashTabAffinities.datc64"),
         (GenesisTree, "Data/PassiveSkills.datc64"),
+        (HidePhasingVisual, "Data/BuffVisuals.datc64"),
     ];
 
     /// <summary>Where the client half keeps the tables it builds (never game data in the mod's own files).</summary>

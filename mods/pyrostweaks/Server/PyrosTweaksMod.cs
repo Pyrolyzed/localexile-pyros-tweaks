@@ -17,6 +17,7 @@ public sealed record PyrosTweaksSettings(
     Toggle GambleCharacterLevel,
     GoldPickupSettings GoldPickup,
     Genesis327Settings GenesisTree,
+    Toggle HidePhasingVisual,
     Toggle IgnoreAttributeRequirements,
     PackScalingSettings PackScaling,
     PassiveMultiplierSettings PassiveMultiplier,
@@ -96,6 +97,7 @@ public sealed class PyrosTweaksMod : IMod, IDisposable
                 PyrosTweaks.CosmeticTiers => s.CosmeticTiers.Enabled,
                 PyrosTweaks.FoulbornAffinity => s.FoulbornAffinity.Enabled,
                 PyrosTweaks.GenesisTree => s.GenesisTree.Enabled && s.GenesisTree.RevertNodes,
+                PyrosTweaks.HidePhasingVisual => s.HidePhasingVisual.Enabled,
                 _ => false,
             };
             foreach (string line in PyrosTweaks.SyncClientTables(PyrosTweaks.BuiltDir(clientMod), clientMod, Wanted))
