@@ -28,7 +28,7 @@ public static class ClientTables
         {
             try
             {
-                byte[]? bytes = Build(files, feature, table);
+                byte[]? bytes = Build(files, clientMod, feature, table);
                 if (bytes is null) { log.Warn($"Pyro's Tweaks: could not read the stock {table}; {feature} shows nothing in the client."); continue; }
                 string path = Path.Combine(built, table.Replace('/', Path.DirectorySeparatorChar));
                 if (File.Exists(path) && File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes)) continue;
@@ -70,9 +70,9 @@ public static class ClientTables
         return passiveSkills;
     }
 
-    static byte[]? Build(IFileOverlayService files, string feature, string table)
+    static byte[]? Build(IFileOverlayService files, string clientMod, string feature, string table)
     {
-        if (files.ReadStockGameFile(table) is not { } stock) return null;
+        if (Base(files, clientMod, feature, table) is not { } stock) return null;
         return feature switch
         {
             PyrosTweaks.CosmeticTiers => ClientTableBuilder.CosmeticTiers(stock),
@@ -81,5 +81,20 @@ public static class ClientTables
                 ? ClientTableBuilder.GenesisTree(stock, stats, ClientTableBuilder.GenesisValues()) : null,
             _ => null,
         };
+    }
+
+    /// <summary>The table a feature's copy starts from: the stock one, but Genesis Tree's PassiveSkills from what the
+    /// client reads now, so another client mod's passive rows (Raider Ascendancy's, loaded before this one) stay in it.
+    /// Not this mod's own copy from an earlier start: the Genesis edit adds to a table, so it is made from that table's
+    /// base, the stock one, again.</summary>
+    static byte[]? Base(IFileOverlayService files, string clientMod, string feature, string table)
+    {
+        byte[]? stock = files.ReadStockGameFile(table);
+        if (feature != PyrosTweaks.GenesisTree || stock is null || files.ReadAllBytes(table) is not { } current) return stock;
+        if (current.AsSpan().SequenceEqual(stock)) return stock;
+        string overlay = PyrosTweaks.OverlayPath(clientMod, table), built = Path.Combine(PyrosTweaks.BuiltDir(clientMod), table.Replace('/', Path.DirectorySeparatorChar));
+        foreach (string own in new[] { overlay, built })
+            if (File.Exists(own) && File.ReadAllBytes(own).AsSpan().SequenceEqual(current)) return stock;
+        return current;
     }
 }
