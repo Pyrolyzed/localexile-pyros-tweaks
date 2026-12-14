@@ -7,7 +7,7 @@
 // Client/Mods/pyrostweaks/files/; this class serves or removes them as the settings change, before the client starts).
 using PyrosTweaksShared;
 
-public sealed record Toggle(bool Enabled = true);
+public sealed record Toggle(bool Enabled = false);
 
 public sealed record PyrosTweaksSettings(
     Toggle AutoLevelGems,

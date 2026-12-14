@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using LocalExile.Client.Sdk;
 using LocalExile.Client.Sdk.Engine;
 using PyrosTweaksShared;
@@ -44,7 +45,7 @@ public static class ClientTables
         }
 
         bool Wanted(string feature) => settings.Enabled(feature)
-            && (feature != PyrosTweaks.GenesisTree || settings.Value(PyrosTweaks.GenesisTree, "revertNodes") is not { } v || v.GetValue<bool>());
+            && (feature != PyrosTweaks.GenesisTree || settings.Value(PyrosTweaks.GenesisTree, "revertNodes") is JsonValue v && v.TryGetValue(out bool revert) && revert);
         byte[]? passiveSkills = null;
         try
         {

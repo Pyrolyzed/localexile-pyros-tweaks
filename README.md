@@ -1,7 +1,8 @@
 # Pyro's Tweaks
 
 Pyrolyzed's LocalExile tweaks in one mod. Each feature has its own section in Waypoint's settings, with an
-**Enabled** switch and its own options.
+**Enabled** switch and its own options. Every feature starts off, and every option starts at the game's own value,
+so installing the mod changes nothing until you turn something on.
 
 | Feature | What it does |
 |---|---|
@@ -12,8 +13,8 @@ Pyrolyzed's LocalExile tweaks in one mod. Each feature has its own section in Wa
 | Gamble Prices by Character Level | Gold gambling priced by the current character's level |
 | Gold Pickup Radius | Multiplies how far away gold is picked up by itself |
 | Genesis Tree 3.27 | The Genesis Tree's 52 nerfed nodes at their 3.27 values, more points per sub-tree |
-| Hide Phasing Visual | Phasing without its blue effect on the character; the buff icon stays (off by default) |
-| Ignore Attribute Requirements | Items and gems ask for no attributes (off by default); attributes keep their bonuses |
+| Hide Phasing Visual | Phasing without its blue effect on the character; the buff icon stays |
+| Ignore Attribute Requirements | Items and gems ask for no attributes; attributes keep their bonuses |
 | Pack Scaling | Pack count, pack size, magic and rare monsters: multipliers and flat amounts |
 | Passive Multiplier | Passive tree, Atlas tree, ascendancy, mastery and drawback multipliers, with matching tooltips |
 | Retaliation Cooldown | Retaliation skills' cooldowns from 0% (none) to 500% |

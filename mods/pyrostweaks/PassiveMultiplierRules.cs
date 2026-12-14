@@ -11,7 +11,7 @@ public static class PassiveMultiplierRules
     /// <summary>The ascendancy and mastery settings' default: unchanged.</summary>
     public const double DefaultAscendancyMultiplier = 1, DefaultMasteryMultiplier = 1;
 
-    public const double DefaultMultiplier = 2, MinMultiplier = 0, MaxMultiplier = 100;
+    public const double DefaultMultiplier = 1, MinMultiplier = 0, MaxMultiplier = 100;
 
     /// <summary>The Stats.dat semantics of an on/off stat ("Cannot be Frozen", "map has 4 Rituals"): never scaled.</summary>
     public const int FlagSemantics = 4;

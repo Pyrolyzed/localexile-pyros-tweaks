@@ -88,8 +88,8 @@ public sealed class PyrosTweaksSettingsFile
         return Get(Get(Get(Get(_declared, group) as JsonObject, "settings") as JsonObject, name) as JsonObject, "default");
     }
 
-    /// <summary>The feature's "enabled" switch (on when nothing says otherwise, as its default is).</summary>
-    public bool Enabled(string group) => Value(group, "enabled") is JsonValue v && v.TryGetValue(out bool on) ? on : true;
+    /// <summary>The feature's "enabled" switch (off when nothing says otherwise, as its default is).</summary>
+    public bool Enabled(string group) => Value(group, "enabled") is JsonValue v && v.TryGetValue(out bool on) ? on : false;
 
     public double? Number(string group, string name) => Value(group, name) is JsonValue v
         ? v.TryGetValue(out double d) ? d

@@ -10,7 +10,7 @@
 using GameServer.Core;
 using PassiveMultiplierShared;
 
-public sealed record PassiveMultiplierSettings(bool Enabled = true, double PassiveTreeMultiplier = PassiveMultiplierRules.DefaultMultiplier,
+public sealed record PassiveMultiplierSettings(bool Enabled = false, double PassiveTreeMultiplier = PassiveMultiplierRules.DefaultMultiplier,
     double AtlasTreeMultiplier = PassiveMultiplierRules.DefaultMultiplier,
     double AscendancyMultiplier = PassiveMultiplierRules.DefaultAscendancyMultiplier,
     double DownsideMultiplier = PassiveMultiplierRules.DefaultDownsideMultiplier,
