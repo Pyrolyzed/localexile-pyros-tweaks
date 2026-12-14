@@ -99,6 +99,14 @@
         "atlasTreeMultiplier": {"type": "number", "default": 2, "min": 0, "max": 100, "step": 0.01, "format": "multiplier", "label": "Atlas tree", "description": "How many times what the Atlas passive tree's small passives and notables give (2 doubles them, 1 leaves them as they are). Keystones are unchanged, and so are on/off effects such as \"Strongboxes are Corrupted\". Applies to the maps opened after it changes; restart the game for the tree's tooltips.", "when": {"enabled": true}}
       }
     },
+    "retaliationCooldown": {
+      "type": "group", "label": "Retaliation Cooldown",
+      "description": "Multiplies the cooldown of Retaliation skills (Riposte, Vengeance, Reckoning...). They still need their use window (a block, a hit taken...). Applies when you next enter an area.",
+      "settings": {
+        "enabled": {"type": "bool", "default": true, "label": "Enabled", "description": "Turns Retaliation Cooldown on or off."},
+        "cooldownMultiplier": {"type": "number", "default": 1, "min": 0, "max": 5, "step": 0.01, "format": "percent", "label": "Cooldown", "description": "How long Retaliation skills' cooldowns are: 0% is no cooldown, 100% the game's, 500% five times as long.", "when": {"enabled": true}}
+      }
+    },
     "rollBias": {
       "type": "group", "label": "Roll Bias",
       "description": "Moves where values land in their ranges toward the best or worst end: the values of unique items' modifiers, and the base armour, evasion and energy shield of armour pieces. 0 is the game's even roll; 100 always rolls the best value. New items have it; an item's existing values stay as they are until rerolled.",

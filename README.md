@@ -15,6 +15,7 @@ Pyrolyzed's LocalExile tweaks in one mod. Each feature has its own section in Wa
 | Ignore Attribute Requirements | Items and gems ask for no attributes (off by default); attributes keep their bonuses |
 | Pack Scaling | Pack count, pack size, magic and rare monsters: multipliers and flat amounts |
 | Passive Multiplier | Passive tree, Atlas tree, ascendancy, mastery and drawback multipliers, with matching tooltips |
+| Retaliation Cooldown | Retaliation skills' cooldowns from 0% (none) to 500% |
 | Roll Bias | Unique modifier values and armour base defences biased toward their best (or worst) end; 100 always rolls the max |
 | Stash Limits | Gem and Flask tabs up to 255 rows, special tab stacks up to 65,535 |
 
