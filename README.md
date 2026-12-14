@@ -77,4 +77,9 @@ tagged `pyrostweaks-v<version>` with `out\pyrostweaks-<version>.zip` and its `.s
 
 ## License
 
-Experience Multiplier's kill experience part comes from LocalExile-Mods' Fast Campaign (Apache-2.0, see `LICENSE`).
+Public domain, under the [Unlicense](LICENSE), except `core-patch/*.patch`: they change LocalExile's source, so they
+stay under LocalExile's GPL-2.0 license.
+
+Experience Multiplier's kill experience part, in [ExperienceMultiplier.cs](mods/pyrostweaks/Server/ExperienceMultiplier.cs),
+comes from LocalExile-Mods' Fast Campaign, so that file stays under the Apache License 2.0
+([LICENSE-APACHE](LICENSE-APACHE)).
