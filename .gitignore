@@ -5,5 +5,3 @@ obj/
 *.dll
 *.pdb
 *.zip
-# Built from your own client by tools/build-client-tables.ps1: game data, never committed.
-mods/pyrostweaks/client-tables/

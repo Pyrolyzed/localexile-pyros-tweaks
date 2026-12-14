@@ -40,19 +40,21 @@ GambleCharacterLevel, Genesis327, PackScaling, PassiveMultiplier and StashLimits
      if a patch conflicts. `gem-level-up-clicked-hook.patch` may already be applied (`git apply --check` tells).
    - Release install: `core-patch\install-core-patches.ps1 -LocalExile <install>`, after every LocalExile update.
 
-2. **Client tables** (game data, never committed), from a release install's client:
+2. **The mod**, either way:
 
-   ```powershell
-   .\tools\build-client-tables.ps1
-   ```
+   - Waypoint → Mods → add the repository `Pyrolyzed/localexile-pyros-tweaks` and install Pyro's Tweaks (it takes the
+     latest release's zip).
+   - Or build it yourself (`.\build.ps1`) and use Waypoint → Mods → **Install from folder** → `out\pyrostweaks`.
+     Not `mods\pyrostweaks`: that's the source, and Waypoint refuses its `Client\` folder.
 
-3. **Build and install:**
+3. Start the game twice. The first start builds the replaced client tables (cosmetic tiers, the Foulborn affinity,
+   the Genesis Tree's tooltips) from your own client into `Client\Mods\pyrostweaks\built\`; some show at once, the
+   rest from the second start. No game data is shipped.
 
-   ```powershell
-   .\build.ps1
-   ```
+## Releasing
 
-   Then Waypoint → Mods → **Install from folder** → `out\pyrostweaks`. Restart the game for the client half.
+Bump the version in `mods/pyrostweaks/mod.json` and `mods.json`, run `.\build.ps1`, then publish a GitHub release
+tagged `pyrostweaks-v<version>` with `out\pyrostweaks-<version>.zip` and its `.sha256`.
 
 ## Core patches
 

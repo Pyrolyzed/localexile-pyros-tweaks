@@ -2,7 +2,7 @@
 //
 // The Cosmetics panel offers a tiered cosmetic's tiers by comparing one of the player's stats (league challenges
 // completed, kill count, level, ...) with the TierThresholds of its TieredMicrotransactions row. The client table
-// (client-tables/Data/TieredMicrotransactions.datc64, built by tools/build-client-tables.ps1) is the client's own with
+// (Data/TieredMicrotransactions.datc64, built by the client half from the stock one, Client/ClientTableBuilder.cs) is the client's own with
 // every threshold 0, so every tier is offered; the server already takes any tier from 1 to the cosmetic's TierCount and
 // sends the stats the tier gives.
 //

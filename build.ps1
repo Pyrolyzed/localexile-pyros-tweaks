@@ -4,10 +4,11 @@
   out\pyrostweaks-<version>.zip.
 
 .DESCRIPTION
-  The folder holds what goes into Mods\Binaries\pyrostweaks\: mod.json, settings.json, the shared and server scripts,
-  pyrostweaks.Client.dll and the client tables (client-tables\, built by tools\build-client-tables.ps1; the server half
-  serves those of the features that are on to the client). mods\pyrostweaks itself can't be installed as it is: Waypoint
-  takes its Client\ folder (the client half's source) for client files. Needs the .NET 10 SDK; the client project finds
+  The folder holds what goes into Mods\Binaries\pyrostweaks\: mod.json, settings.json, the shared and server scripts and
+  pyrostweaks.Client.dll; no game data (the client half builds its tables from the player's own client). The zip, with
+  its .sha256, is the GitHub release asset Waypoint's repository install takes (tag pyrostweaks-v<version>).
+  mods\pyrostweaks itself can't be installed as it is: Waypoint takes its Client\ folder (the client half's source) for
+  client files. Needs the .NET 10 SDK; the client project finds
   LocalExile.Client.Sdk in the LocalExile-ClientExtender checkout or the LocalExile-Dev folder beside "My Mods", or
   pass -LocalExile.
 
@@ -26,13 +27,6 @@ $version = (Get-Content -Raw (Join-Path $m 'mod.json') | ConvertFrom-Json).versi
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 New-Item -ItemType Directory -Force $stage | Out-Null
 Copy-Item (Join-Path $m 'mod.json'), (Join-Path $m 'settings.json'), (Join-Path $m '*.cs'), (Join-Path $m 'Server\*.cs') $stage
-
-$tables = Join-Path $m 'client-tables'
-if (Get-ChildItem $tables -Recurse -File -Filter *.datc64 -ErrorAction SilentlyContinue) {
-    Copy-Item -Recurse $tables $stage
-} else {
-    Write-Warning "No client tables in ${tables}: run tools\build-client-tables.ps1 first, or Cosmetic Tiers, Foulborn Affinity and Genesis Tree show nothing in the client."
-}
 
 $build = Join-Path $out 'build\pyrostweaks.Client\'
 $props = @("-p:ModClientOutput=$build")
@@ -53,5 +47,7 @@ try {
             $_.FullName.Substring($stage.Length + 1).Replace('\', '/'))
     }
 } finally { $archive.Dispose() }
+$hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
+[System.IO.File]::WriteAllText("$zip.sha256", "$hash  $(Split-Path -Leaf $zip)`n")
 
 Write-Host "Install $stage with Waypoint's 'Install from folder' (or $zip)."

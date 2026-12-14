@@ -44,6 +44,8 @@
   <ItemGroup Condition="'$(_ClientSdk)' != ''">
     <!-- Shared rules in the mod root, compiled by the server half too. -->
     <Compile Include="..\*.cs" Link="Shared\%(Filename)%(Extension)" />
+    <!-- Genesis Tree's 3.27 node stats for the client table it builds (tools/generate-values.py writes the file). -->
+    <EmbeddedResource Include="..\..\..\data\genesis-3.27-client.json" LogicalName="genesis-3.27-client.json" />
 
     <!-- Compiled against LocalExile.Client.Sdk only, never copied: the client host gives every mod its own. -->
     <ProjectReference Include="$(_SdkProjectPath)" Condition="'$(_ClientSdk)' == 'project'" Private="false" />

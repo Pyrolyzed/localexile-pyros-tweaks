@@ -17,15 +17,18 @@ public static class PyrosTweaks
     /// <summary>The client mod's folder (Client/Mods/pyrostweaks) from the LocalExile folder.</summary>
     public static string ClientModDir(string localExileRoot) => Path.Combine(localExileRoot, "Client", "Mods", ModId);
 
-    /// <summary>The client tables the features replace: built from the player's own client by
-    /// tools/build-client-tables.ps1 into client-tables/ (installed with the server half), and served to the client from
-    /// Client/Mods/pyrostweaks/files/ while their feature is on.</summary>
+    /// <summary>The client tables the features replace: the client half builds them from the client's own stock tables
+    /// into <see cref="BuiltDir"/> when the game starts, and they are served to the client from
+    /// Client/Mods/pyrostweaks/files/ while their feature is on (both halves keep that in step).</summary>
     public static readonly IReadOnlyList<(string Feature, string Table)> ClientTables =
     [
         (CosmeticTiers, "Data/TieredMicrotransactions.datc64"),
         (FoulbornAffinity, "Data/StashTabAffinities.datc64"),
         (GenesisTree, "Data/PassiveSkills.datc64"),
     ];
+
+    /// <summary>Where the client half keeps the tables it builds (never game data in the mod's own files).</summary>
+    public static string BuiltDir(string clientModDir) => Path.Combine(clientModDir, "built");
 
     /// <summary>Where LECE serves a table from (Client/Mods/pyrostweaks/files/, lower case as its overlay paths are).</summary>
     public static string OverlayPath(string clientModDir, string table) =>
@@ -47,7 +50,7 @@ public static class PyrosTweaks
             }
             if (!File.Exists(built))
             {
-                report.Add($"{table} not built: run tools/build-client-tables.ps1 and reinstall ({feature} shows nothing in the client)");
+                report.Add($"{table} not built yet: the client half builds it at the next game start, and {feature} shows in the client from the start after");
                 continue;
             }
             byte[] bytes = File.ReadAllBytes(built);

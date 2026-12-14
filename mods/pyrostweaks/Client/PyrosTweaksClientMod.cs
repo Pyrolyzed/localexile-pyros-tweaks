@@ -8,8 +8,8 @@ namespace PyrosTweaksClient;
 /// <summary>
 /// The client half of Pyro's Tweaks. It reads the mod's settings once, when the game starts (the server half's
 /// data/mods/pyrostweaks.json over its settings.json), and runs the client parts of the features that are on:
-/// Auto-Level Gems' Shift+click message and Passive Multiplier's tree tooltips. The replaced client tables (Cosmetic
-/// Tiers, Foulborn Affinity, Genesis Tree) are files the server half puts in this mod's files/ folder, which LECE serves.
+/// Auto-Level Gems' Shift+click message and Passive Multiplier's tree tooltips. It also builds the replaced client tables
+/// (Cosmetic Tiers, Foulborn Affinity, Genesis Tree) from the client's own and serves them (<see cref="ClientTables"/>).
 /// </summary>
 public sealed class PyrosTweaksClientMod : IClientMod
 {
@@ -30,11 +30,32 @@ public sealed class PyrosTweaksClientMod : IClientMod
         if (settings.Enabled(PyrosTweaks.AutoLevelGems)) LoadAutoLevelGems(context);
         else context.Logger.Info("Auto-Level Gems: off.");
 
-        // Also while off: it takes its masteries' tooltip table back to the game's.
-        PassiveMultiplierClient.Load(context, settings);
+        // The replaced tables (built from the client's own), then Passive Multiplier, also while off: it takes its
+        // masteries' tooltip table back to the game's. It starts from Genesis Tree's passive table when that is served.
+        byte[]? genesis = ClientTables.Load(context, settings);
+        if (!PassiveMultiplierClient.Load(context, settings, genesis) && genesis is not null)
+            ServeGenesisTable(context, genesis);
     }
 
     public void Unload() { }
+
+    /// <summary>Genesis Tree's passive table, served at once (the tree reads it after client mods load) when Passive
+    /// Multiplier serves none of its own.</summary>
+    static void ServeGenesisTable(IClientContext context, byte[] table)
+    {
+        try
+        {
+            var files = context.Game.Files;
+            if (files.ReadAllBytes(ClientTables.GenesisTable) is { } current && current.AsSpan().SequenceEqual(table)) return;
+            files.RegisterVirtualFile(ClientTables.GenesisTable, table);
+            files.Invalidate(ClientTables.GenesisTable);
+            context.Game.DatTables.InvalidateCache("PassiveSkills");
+        }
+        catch (Exception ex)
+        {
+            context.Logger.Error("Genesis Tree: could not serve the tree's 3.27 tooltips now (they show from the next start).", ex);
+        }
+    }
 
     /// <summary>The gem level-up click (C→S 0x31) carries no modifier keys, so on every Shift+left-click this tells the
     /// server that Shift was held. The message is queued before the game handles the click, so the server reads it

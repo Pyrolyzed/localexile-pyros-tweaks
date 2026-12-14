@@ -2,8 +2,8 @@
 // affinity, and Ctrl + click puts Foulborn uniques there instead of the Unique tab or the tab shown.
 //
 // The client knows affinities 0-21 (StashTabAffinityId rows) and loops over no more, so the Foulborn affinity takes row 2,
-// UNUSEDFormallyScoutingReports, which no item and no tab setting uses. The client table (client-tables/, built by
-// tools/build-client-tables.ps1) gives row 2 a StashTabAffinities row named Foulborn for normal, premium and quad tabs: the
+// UNUSEDFormallyScoutingReports, which no item and no tab setting uses. The client table (built by the client half,
+// Client/ClientTableBuilder.cs) gives row 2 a StashTabAffinities row named Foulborn for normal, premium and quad tabs: the
 // tab settings list it with the others, the tab's tooltip names it and the stash panel turns to the tab after a deposit.
 // The client still sends a Foulborn unique's Ctrl + click to the Unique affinity tab or the tab shown (an item's
 // affinities come from its base type and class, and a Foulborn unique has a plain unique's), so this script reroutes it on

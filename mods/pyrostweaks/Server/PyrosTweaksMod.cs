@@ -2,9 +2,9 @@
 // "enabled" switch; this class reads the settings and starts the features that are on. Saving a setting (Waypoint, or
 // /xp_mult) reloads the mod, and the new load starts them again with the new values.
 //
-// Several features need hooks that come with the core patches in core-patch/ (see the README); the client half
-// (Client/) and the client tables (client-tables/, served from Client/Mods/pyrostweaks/files/) show their changes in
-// the client.
+// Several features need hooks that come with the core patches in core-patch/ (see the README). The client half
+// (Client/) shows their changes in the client, with tables it builds from the client's own (served from
+// Client/Mods/pyrostweaks/files/; this class serves or removes them as the settings change, before the client starts).
 using PyrosTweaksShared;
 
 public sealed record Toggle(bool Enabled = true);
@@ -90,7 +90,7 @@ public sealed class PyrosTweaksMod : IMod, IDisposable
                 PyrosTweaks.GenesisTree => s.GenesisTree.Enabled && s.GenesisTree.RevertNodes,
                 _ => false,
             };
-            foreach (string line in PyrosTweaks.SyncClientTables(Path.Combine(mod.Folder, "client-tables"), clientMod, Wanted))
+            foreach (string line in PyrosTweaks.SyncClientTables(PyrosTweaks.BuiltDir(clientMod), clientMod, Wanted))
                 mod.Log($"Client tables: {line}.");
         }
         catch (Exception ex)

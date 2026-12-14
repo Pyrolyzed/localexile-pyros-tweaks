@@ -20,7 +20,10 @@ public static class PassiveMultiplierClient
     static readonly string[] Languages = ["", "French/", "German/", "Japanese/", "Korean/", "Portuguese/", "Russian/",
         "Spanish/", "Thai/", "Traditional Chinese/", "Simplified Chinese/"];
 
-    public static void Load(IClientContext context, PyrosTweaksSettingsFile settings)
+    /// <param name="passiveSkills">The English passive table to start from when the mod serves its own (Genesis Tree's), else
+    /// null for what the client reads.</param>
+    /// <returns>Whether it serves its own English passive table (else the caller serves <paramref name="passiveSkills"/>).</returns>
+    public static bool Load(IClientContext context, PyrosTweaksSettingsFile settings, byte[]? passiveSkills = null)
     {
         var log = context.Logger;
         try
@@ -28,15 +31,16 @@ public static class PassiveMultiplierClient
             var (passive, atlas, ascendancy, downside, mastery, source) = ReadSettings(settings);
             PatchCapTexts(context, ascendancy);
             UpdateMasteryTables(context, mastery, downside);
-            if (passive == 1 && atlas == 1 && ascendancy == 1 && downside == 1 && mastery == 1) { log.Info($"Passive Multiplier: every multiplier is 1 ({source}); the tree is unchanged."); return; }
+            if (passive == 1 && atlas == 1 && ascendancy == 1 && downside == 1 && mastery == 1) { log.Info($"Passive Multiplier: every multiplier is 1 ({source}); the tree is unchanged."); return false; }
 
             var files = context.Game.Files;
+            bool english = false;
             foreach (string language in Languages)
             {
                 string path = Table.Replace("Data/", "Data/" + language, StringComparison.Ordinal);
                 string statsPath = StatsTable.Replace("Data/", "Data/" + language, StringComparison.Ordinal);
                 if (language.Length > 0 && !files.Exists(path)) continue;
-                if (files.ReadAllBytes(path) is not { } table || (files.ReadAllBytes(statsPath) ?? files.ReadAllBytes(StatsTable)) is not { } stats)
+                if ((language.Length == 0 && passiveSkills is not null ? passiveSkills : files.ReadAllBytes(path)) is not { } table || (files.ReadAllBytes(statsPath) ?? files.ReadAllBytes(StatsTable)) is not { } stats)
                 {
                     log.Warn($"Passive Multiplier: could not read {path}; its tooltips are unchanged.");
                     continue;
@@ -44,15 +48,18 @@ public static class PassiveMultiplierClient
                 var result = PassiveTableScaler.Scale(table, stats, passive, atlas, ascendancy, downside);
                 files.RegisterVirtualFile(path, result.Table);
                 files.Invalidate(path);
+                english |= language.Length == 0;
                 if (language.Length == 0)
                     log.Info($"Passive Multiplier: passive tree x{passive}, Atlas tree x{atlas} ({source}): {result.CharacterNodes} " +
                         $"passive and {result.AtlasNodes} Atlas nodes show their multiplied values ({result.Values} values).");
             }
             context.Game.DatTables.InvalidateCache("PassiveSkills");
+            return english;
         }
         catch (Exception ex)
         {
             log.Error("Passive Multiplier: the tree's tooltips are unchanged (the server half still multiplies the stats).", ex);
+            return false;
         }
     }
 

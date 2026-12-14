@@ -6,7 +6,7 @@ using GameServer.Modules.Breach;
 // 50 -> 20, +1 Item Level -> 25% chance, ...): Genesis327Values.cs has their 3.27 stats, which replace the node's own
 // when a Wombgift grows (BreachGenesisTree.NodeStatsHook). The sub-tree points (BreachGenesisTree.PointsHook) are this
 // mod's settings, the points each quest and gift earns scaled to them. Both hooks come with core-patch/genesis-tree-hooks.patch.
-// The client table (client-tables/Data/PassiveSkills.datc64) makes the tree's tooltips show the 3.27 values.
+// The client table the client half builds (Client/ClientTableBuilder.cs) makes the tree's tooltips show the 3.27 values.
 public sealed record Genesis327Settings(bool Enabled, bool RevertNodes, int EquipmentPoints, int CurrencyPoints, int UniquePoints, int MiscPoints);
 
 public sealed class Genesis327Tweak : ITweak
