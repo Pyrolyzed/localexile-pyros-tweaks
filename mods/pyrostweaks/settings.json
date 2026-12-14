@@ -45,6 +45,14 @@
         "enabled": {"type": "bool", "default": true, "label": "Enabled", "description": "Turns Gamble Prices by Character Level on or off."}
       }
     },
+    "goldPickup": {
+      "type": "group", "label": "Gold Pickup Radius",
+      "description": "Multiplies how far from you gold on the ground is picked up by itself (LocalExile's gold_auto_loot_radius, 20 cells = 2 m by default).",
+      "settings": {
+        "enabled": {"type": "bool", "default": true, "label": "Enabled", "description": "Turns Gold Pickup Radius on or off."},
+        "radiusMultiplier": {"type": "number", "default": 2, "min": 0, "max": 50, "step": 0.01, "format": "multiplier", "label": "Radius multiplier", "description": "How many times the gold pickup radius: 2 is twice as far, 1 is LocalExile's own, 0 picks up no gold by itself. At most 100 m (1000 cells).", "when": {"enabled": true}}
+      }
+    },
     "genesisTree": {
       "type": "group", "label": "Genesis Tree 3.27",
       "description": "Puts the Genesis Tree's 52 nerfed nodes back to their 3.27 values and raises each sub-tree's passive points. The tree's tooltips show the 3.27 values from the next game start.",

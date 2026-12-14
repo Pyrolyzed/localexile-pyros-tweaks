@@ -15,6 +15,7 @@ public sealed record PyrosTweaksSettings(
     ExperienceMultiplierSettings Experience,
     Toggle FoulbornAffinity,
     Toggle GambleCharacterLevel,
+    GoldPickupSettings GoldPickup,
     Genesis327Settings GenesisTree,
     PackScalingSettings PackScaling,
     PassiveMultiplierSettings PassiveMultiplier,
@@ -41,6 +42,7 @@ public sealed class PyrosTweaksMod : IMod, IDisposable
         Start(mod, settings, "Experience Multiplier", settings.Experience.Enabled, new ExperienceMultiplierTweak());
         Start(mod, settings, "Foulborn Affinity", settings.FoulbornAffinity.Enabled, new FoulbornAffinityTweak());
         Start(mod, settings, "Gamble Prices by Character Level", settings.GambleCharacterLevel.Enabled, new GambleCharacterLevelTweak());
+        Start(mod, settings, "Gold Pickup Radius", settings.GoldPickup.Enabled, new GoldPickupRadiusTweak());
         Start(mod, settings, "Genesis Tree 3.27", settings.GenesisTree.Enabled, new Genesis327Tweak());
         Start(mod, settings, "Pack Scaling", settings.PackScaling.Enabled, new PackScalingTweak());
         Start(mod, settings, "Stash Limits", settings.StashLimits.Enabled, new StashLimitsTweak());

@@ -10,6 +10,7 @@ Pyrolyzed's LocalExile tweaks in one mod. Each feature has its own section in Wa
 | Experience Multiplier | Kill experience (`/xp_mult`), passive points per level, ascendancy points per Labyrinth, Book of Skill points, Atlas points |
 | Foulborn Affinity | A Foulborn stash tab affinity: Ctrl + click sends Foulborn uniques to that tab |
 | Gamble Prices by Character Level | Gold gambling priced by the current character's level |
+| Gold Pickup Radius | Multiplies how far away gold is picked up by itself |
 | Genesis Tree 3.27 | The Genesis Tree's 52 nerfed nodes at their 3.27 values, more points per sub-tree |
 | Pack Scaling | Pack count, pack size, magic and rare monsters: multipliers and flat amounts |
 | Passive Multiplier | Passive tree, Atlas tree, ascendancy, mastery and drawback multipliers, with matching tooltips |
@@ -62,6 +63,7 @@ tagged `pyrostweaks-v<version>` with `out\pyrostweaks-<version>.zip` and its `.s
 |---|---|---|
 | `gem-level-up-clicked-hook` | `GameEvents.GemLevelUpClicked` | Auto-Level Gems |
 | `genesis-tree-hooks` | `BreachGenesisTree.NodeStatsHook`, `PointsHook` | Genesis Tree |
+| `gold-auto-loot-radius-hook` | `GameHooks.GoldAutoLootRadius` | Gold Pickup Radius |
 | `pack-scale-hooks` | `GameHooks.AreaPackScale`, `AreaPackDensity` (LocalExile#2264) | Pack Scaling |
 | `passive-multiplier-hooks` | `PassiveTree.StatsHook`, `MasteryStatsHook`, `AtlasPassives.StatsHook`, `ClusterJewelStats.AlsoGrantHook` | Passive Multiplier |
 | `passive-stat-caps` | `StatCaps.Hook` | Passive Multiplier |

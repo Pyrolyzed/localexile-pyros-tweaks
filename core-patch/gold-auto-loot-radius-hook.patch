@@ -1,0 +1,59 @@
+diff --git a/Modules/Core/Game/Item/Items.cs b/Modules/Core/Game/Item/Items.cs
+index 12d0627cd..1f653bdae 100644
+--- a/Modules/Core/Game/Item/Items.cs
++++ b/Modules/Core/Game/Item/Items.cs
+@@ -1660,7 +1660,7 @@ public static partial class Game
+         if (!CurrentGameWork || player.Closed || player.LeavingArea || player.Paused || player.PlayerLife == 0
+             || !GameEvents.AllowsLoot(player)) return at;
+         var start = from is { } f && Dist(f, at) <= GoldPathLimit ? f : at;
+-        double radius = SystemSettings.Default.GoldAutoLootRadius;
++        double radius = GameHooks.ResolveGoldAutoLootRadius(player);
+         var middle = ((start.X + at.X) / 2, (start.Y + at.Y) / 2);
+         List<(uint Id, WorldItemObject Gold)>? batch = null;
+         (uint Id, WorldItemObject Gold) first = default;
+@@ -1714,7 +1714,7 @@ public static partial class Game
+                 if (!CurrentGameWork || player.Closed || player.LeavingArea || player.PlayerLife == 0 || player.Paused
+                     || HardcoreProgressBlocked(player) || !GameEvents.AllowsLoot(player)) return null;
+                 var here = player.Walk.Position(AreaTime(player));
+-                double radius = SystemSettings.Default.GoldAutoLootRadius;
++                double radius = GameHooks.ResolveGoldAutoLootRadius(player);
+                 List<(uint Id, WorldItemObject Gold, WorldObject Target, (object? By, bool Shared) Origin, GroundAllocation? Held)>? taken = null;
+                 long added = 0;
+                 for (int i = 0; i < ready.Count; i++)
+@@ -1817,7 +1817,7 @@ public static partial class Game
+             if (how == "auto-looted")
+             {
+                 var here = player.Walk.Position(AreaTime(player));
+-                if (DistanceToPath((ground.GridX, ground.GridY), pathFrom ?? here, here) > SystemSettings.Default.GoldAutoLootRadius) return null;
++                if (DistanceToPath((ground.GridX, ground.GridY), pathFrom ?? here, here) > GameHooks.ResolveGoldAutoLootRadius(player)) return null;
+             }
+             var (by, shared) = player.Instance.Ground.Origin(id);
+             if (!shared && !ReferenceEquals(by, player)) return null;
+diff --git a/Modules/Core/Game/Modding/GameHooks.cs b/Modules/Core/Game/Modding/GameHooks.cs
+index 1e2cdd95e..1ca7e920e 100644
+--- a/Modules/Core/Game/Modding/GameHooks.cs
++++ b/Modules/Core/Game/Modding/GameHooks.cs
+@@ -119,4 +119,23 @@ public static class GameHooks
+         foreach (var (owner, run) in MapAtlas.Subscribers(runtime))
+             GameEventOwners.Guard(owner, nameof(MapAtlas), () => run(league, map, nodes, atlas));
+     }
++
++    /// <summary>How far from the player, in cells (10 cells = 1 m), gold on the ground is picked up by itself: receives
++    /// the radius (<see cref="SystemSettings.GoldAutoLootRadius"/>) and returns the one to use, 0 to 1000; several
++    /// subscribers chain.</summary>
++    public static readonly GameEvent<Func<Player, double, double>> GoldAutoLootRadius = new();
++
++    internal const double MaxGoldAutoLootRadius = 1000;
++
++    internal static double ResolveGoldAutoLootRadius(Player player) =>
++        GoldAutoLootRadius.Any ? ResolveGoldAutoLootRadiusCore(player, SystemSettings.Default.GoldAutoLootRadius)
++            : SystemSettings.Default.GoldAutoLootRadius;
++
++    static double ResolveGoldAutoLootRadiusCore(Player player, double radius)
++    {
++        double start = radius;
++        foreach (var (owner, run) in GoldAutoLootRadius.Subscribers(player))
++            GameEventOwners.Guard(owner, nameof(GoldAutoLootRadius), () => radius = run(player, radius));
++        return double.IsFinite(radius) ? Math.Clamp(radius, 0, MaxGoldAutoLootRadius) : start;
++    }
+ }
