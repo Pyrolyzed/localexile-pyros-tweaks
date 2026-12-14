@@ -1,6 +1,6 @@
 {
   "version": 1,
   "mods": [
-    {"id": "pyrostweaks", "name": "Pyro's Tweaks", "description": "Pyrolyzed's tweaks in one mod, each with its own on/off switch and settings section: Auto-Level Gems, Cosmetic Tiers Unlocked, Experience Multiplier, Foulborn Affinity, Gamble Prices by Character Level, Genesis Tree 3.27, Pack Scaling, Passive Multiplier and Stash Limits. Needs LocalExile with its core patches (core-patch/) and the LECE client half.", "author": "Pyrolyzed", "version": "1.0.0", "compatibleClientVersions": ["0.8.0-main.202612131827"], "kind": "feature", "type": "script", "path": "mods/pyrostweaks", "depends": ["Game", "Breach"], "leagues": "all", "settings": true}
+    {"id": "pyrostweaks", "name": "Pyro's Tweaks", "description": "All my tweaks in one mod, each with its own on/off switch and settings section: Auto-Level Gems, Cosmetic Tiers Unlocked, Experience Multiplier, Foulborn Affinity, Gamble Prices by Character Level, Genesis Tree 3.27, Pack Scaling, Passive Multiplier and Stash Limits. Needs LocalExile with its core patches (core-patch/) and the LECE client half.", "author": "Pyrolyzed", "version": "1.0.0", "compatibleClientVersions": ["0.8.0-main.202612131827"], "kind": "feature", "type": "script", "path": "mods/pyrostweaks", "depends": ["Game", "Breach"], "leagues": "all", "settings": true}
   ]
 }
