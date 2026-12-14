@@ -1,0 +1,45 @@
+diff --git a/Modules/Core/Game/Player/Messages.cs b/Modules/Core/Game/Player/Messages.cs
+index 9b77d7535..e0167dc9a 100644
+--- a/Modules/Core/Game/Player/Messages.cs
++++ b/Modules/Core/Game/Player/Messages.cs
+@@ -882,7 +882,11 @@ public static partial class Game
+             else if (id == InstanceItems.SocketGemId)
+                 await SocketGem(player, InstanceItems.ReadSocketGem(bytes));
+             else if (id == InstanceItems.LevelUpGemId)
+-                await LevelUpGem(player, InstanceItems.ReadLevelUpGem(bytes));
++            {
++                var gem = InstanceItems.ReadLevelUpGem(bytes);
++                await LevelUpGem(player, gem);
++                await GameEvents.RunGemLevelUpClicked(player, gem);
++            }
+             else if (id == InstanceItems.LevelUpAllGemsId)
+                 await LevelUpAllGems(player);
+             else if (id == InstanceItems.LockGemId)
+diff --git a/src/GameServer.Gateway/Modding/GameEvents.cs b/src/GameServer.Gateway/Modding/GameEvents.cs
+index 8c49aac8e..ff062034a 100644
+--- a/src/GameServer.Gateway/Modding/GameEvents.cs
++++ b/src/GameServer.Gateway/Modding/GameEvents.cs
+@@ -1222,6 +1222,9 @@ public static class GameEvents
+     public static readonly GameEvent<Func<Player, NpcCatalog.Npc, bool>> NpcUsesLeagueFlags = new();
+     /// <summary>A read of client messages was handled.</summary>
+     public static readonly GameEvent<Func<Player, IReadOnlyList<ushort>, Task>> MessagesHandled = new();
++    /// <summary>C→S 0x31: the player clicked the level-up "+" of the gem in that socket. Runs after the server handled the
++    /// click, whether or not the gem levelled.</summary>
++    public static readonly GameEvent<Func<Player, InstanceItems.SocketGem, Task>> GemLevelUpClicked = new();
+     public static readonly GameEvent<Func<Player, InstanceItems.PickUpItem, Task<bool>>> InventoryPick = new();
+     public static readonly GameEvent<Func<Player, InstanceItems.PlaceItem, Task<bool>>> InventoryPlace = new();
+     /// <summary>C→S 0x00e1 with tab 0xffff: stores an inventory item directly into the league locker matching the affinity
+@@ -1621,6 +1624,13 @@ public static class GameEvents
+         foreach (var run in MessagesHandled.For(player)) await run(player, ids);
+     }
+ 
++    public static async Task RunGemLevelUpClicked(Player player, InstanceItems.SocketGem gem)
++    {
++        if (!GemLevelUpClicked.Any) return;
++        foreach (var (owner, run) in GemLevelUpClicked.Subscribers(player))
++            await GameEventOwners.Guard(owner, nameof(GemLevelUpClicked), () => run(player, gem));
++    }
++
+     public static async Task<bool> AnyInventoryPick(Player player, InstanceItems.PickUpItem pick)
+     {
+         foreach (var run in InventoryPick.For(player)) if (await run(player, pick)) return true;

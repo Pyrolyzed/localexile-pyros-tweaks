@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "settings": {
+    "autoLevelGems": {
+      "type": "group", "label": "Auto-Level Gems",
+      "description": "Shift+click a gem's level-up arrow and that gem levels up by itself from then on, whenever it is ready. Locking the gem (right-click the arrow) stops it; /autolevel lists or clears the marks. The client half's part takes effect when the game restarts.",
+      "settings": {
+        "enabled": {"type": "bool", "default": true, "label": "Enabled", "description": "Turns Auto-Level Gems on or off."}
+      }
+    },
+    "cosmeticTiers": {
+      "type": "group", "label": "Cosmetic Tiers Unlocked",
+      "description": "Every tier of every tiered cosmetic in the Cosmetics panel (challenge-league armour sets, kill-count and stat-driven effects) and every Currency Orb Charge Effect, whatever your challenges, kills, stats or used currencies. The unlocked tiers show from the next game start.",
+      "settings": {
+        "enabled": {"type": "bool", "default": true, "label": "Enabled", "description": "Turns Cosmetic Tiers Unlocked on or off."}
+      }
+    },
+    "experience": {
+      "type": "group", "label": "Experience Multiplier",
+      "description": "Kill experience by any decimal amount (/xp_mult), the passive points a level gives, the ascendancy points a Labyrinth gives, the passive points a Book of Skill gives, and the Atlas passive points from maps, Maven Invitations and pinnacle bosses.",
+      "settings": {
+        "enabled": {"type": "bool", "default": true, "label": "Enabled", "description": "Turns Experience Multiplier on or off."},
+        "multiplier": {"type": "number", "default": 2, "min": 0, "max": 100, "step": 0.01, "format": "multiplier", "label": "Kill experience", "description": "How many times the experience every kill gives, to two decimal places: 1.5 is half again as much, 0.5 is half, 1 is the game's own (/xp_mult).", "when": {"enabled": true}},
+        "passivePointsPerLevel": {"type": "integer", "default": 1, "min": 1, "max": 100, "label": "Passive points per level", "description": "Passive skill points every level up gives (the game: 1). It counts for every level the character already has, from the next area or level up. Lowering it takes back the last passives allocated past the new total. At 1 the mod leaves it to LocalExile (its passive_points_per_level system setting).", "when": {"enabled": true}},
+        "ascendancyPointsPerLabyrinth": {"type": "integer", "default": 2, "min": 2, "max": 20, "label": "Ascendancy points per Labyrinth", "description": "Ascendancy points each Labyrinth (Normal, Cruel, Merciless, Eternal) gives, the first time (the game: 2). It counts for the Labyrinths already done. Only raises: before you lower it again or turn the mod off, refund the extra ascendancy points, or the character will not load until it is back.", "when": {"enabled": true}},
+        "skillBookPoints": {"type": "integer", "default": 1, "min": 0, "max": 100, "label": "Passive points per Book of Skill", "description": "Passive skill points each Book of Skill gives (the game: 1; a quest reward worth 2 gives twice this). It counts for the books already used. Lowering it takes back the last passives allocated past the new total.", "when": {"enabled": true}},
+        "atlasNormalMaps": {"type": "number", "default": 1, "min": 0, "max": 100, "step": 0.01, "format": "multiplier", "label": "Atlas points: normal maps", "description": "How many times the Atlas passive points from normal maps (the game: 1 per map with its bonus objective, up to 100). Rounded down. It counts for what the account has already done, from the next area. Lowering it never takes Atlas points back: new ones come once the total passes what you have.", "when": {"enabled": true}},
+        "atlasUniqueMaps": {"type": "number", "default": 1, "min": 0, "max": 100, "step": 0.01, "format": "multiplier", "label": "Atlas points: unique maps", "description": "How many times the Atlas passive points from unique maps (the game: 1 per map with its bonus objective, up to 10). Rounded down. It counts for what the account has already done, from the next area. Lowering it never takes Atlas points back: new ones come once the total passes what you have.", "when": {"enabled": true}},
+        "atlasNightmareMaps": {"type": "number", "default": 1, "min": 0, "max": 100, "step": 0.01, "format": "multiplier", "label": "Atlas points: Nightmare maps", "description": "How many times the Atlas passive points from Nightmare (tier 17) maps (the game: 1 per map with its bonus objective, up to 5). Rounded down. It counts for what the account has already done, from the next area. Lowering it never takes Atlas points back: new ones come once the total passes what you have.", "when": {"enabled": true}},
+        "atlasMavenInvitations": {"type": "number", "default": 1, "min": 0, "max": 100, "step": 0.01, "format": "multiplier", "label": "Atlas points: Maven Invitations", "description": "How many times the Atlas passive points from Maven Invitations (the game: 1 per completed invitation, up to 11). Rounded down. It counts for what the account has already done, from the next area. Lowering it never takes Atlas points back: new ones come once the total passes what you have.", "when": {"enabled": true}},
+        "atlasPinnacleBosses": {"type": "number", "default": 1, "min": 0, "max": 100, "step": 0.01, "format": "multiplier", "label": "Atlas points: pinnacle bosses", "description": "How many times the Atlas passive points from the pinnacle bosses' Atlas Books of Skill (the game: 1 per book, 6 books; the memory bosses' books stay at 2). Rounded down. It counts for what the account has already done, from the next area. Lowering it never takes Atlas points back: new ones come once the total passes what you have.", "when": {"enabled": true}}
+      }
+    },
+    "foulbornAffinity": {
+      "type": "group", "label": "Foulborn Affinity",
+      "description": "A Foulborn stash tab affinity: tick Foulborn in a tab's settings and Ctrl + click sends Foulborn uniques there, not to the Unique tab or the tab shown. The tab setting shows from the next game start.",
+      "settings": {
+        "enabled": {"type": "bool", "default": true, "label": "Enabled", "description": "Turns Foulborn Affinity on or off."}
+      }
+    },
+    "gambleCharacterLevel": {
+      "type": "group", "label": "Gamble Prices by Character Level",
+      "description": "Gold gambling (Faustus and the other gamble vendors) is priced by the current character's level, not raised toward the level of the account's highest character in that league.",
+      "settings": {
+        "enabled": {"type": "bool", "default": true, "label": "Enabled", "description": "Turns Gamble Prices by Character Level on or off."}
+      }
+    },
+    "genesisTree": {
+      "type": "group", "label": "Genesis Tree 3.27",
+      "description": "Puts the Genesis Tree's 52 nerfed nodes back to their 3.27 values and raises each sub-tree's passive points. The tree's tooltips show the 3.27 values from the next game start.",
+      "settings": {
+        "enabled": {"type": "bool", "default": true, "label": "Enabled", "description": "Turns Genesis Tree 3.27 on or off."},
+        "revertNodes": {"type": "bool", "default": true, "label": "3.27 node values", "description": "Give the 52 Genesis Tree nodes that 3.28 and 3.29 changed their 3.27 stats when a Wombgift grows (modifier chances 1000% instead of 300%, additional item 50% instead of 25%, Modifier Tier Rating up to 50, +1 Item Level, ...). The tree's tooltips show them from the next game start.", "when": {"enabled": true}},
+        "equipmentPoints": {"type": "integer", "default": 26, "min": 0, "max": 39, "label": "Equipment points", "description": "Genesis Tree points the Equipment sub-tree earns in all (3.29: 16; 3.28: 20; 39 allocates every node). 3.27 gave at least 20; its exact number is not published.", "when": {"enabled": true}},
+        "currencyPoints": {"type": "integer", "default": 10, "min": 0, "max": 11, "label": "Currency points", "description": "Points the Currency sub-tree earns in all (3.29 and 3.28: 7; 11 allocates every node). 3.27 gave at least 7; its exact number is not published.", "when": {"enabled": true}},
+        "uniquePoints": {"type": "integer", "default": 16, "min": 0, "max": 40, "label": "Unique points", "description": "Points the Unique sub-tree earns in all (3.29 and 3.28: 13; 40 allocates every node). 3.27 gave at least 13; its exact number is not published.", "when": {"enabled": true}},
+        "miscPoints": {"type": "integer", "default": 4, "min": 0, "max": 8, "label": "Misc points", "description": "Points the Mysterious (Misc) sub-tree earns in all (3.29 and 3.28: 3; 8 allocates every node). 3.27 gave at least 3; its exact number is not published.", "when": {"enabled": true}}
+      }
+    },
+    "packScaling": {
+      "type": "group", "label": "Pack Scaling",
+      "description": "Multiplies (and adds to) the number of packs, pack size and the number of magic and rare monsters in every area, campaign and maps, with decimal multipliers. New areas have them; an area already open keeps its monsters.",
+      "settings": {
+        "enabled": {"type": "bool", "default": true, "label": "Enabled", "description": "Turns Pack Scaling on or off."},
+        "packCountMultiplier": {"type": "number", "default": 1, "min": 0, "max": 100, "step": 0.01, "format": "multiplier", "label": "Pack count multiplier", "description": "Multiplies how many packs an area places, after the flat amount is added: 2 is twice the packs. More stand only where the area has room (pack centres stay 28 cells apart), about 5 to 7 times as many in open areas and fewer in narrow ones. 0 places no scattered packs.", "when": {"enabled": true}},
+        "packCountFlat": {"type": "number", "default": 0, "min": 0, "max": 10000, "step": 0.01, "unit": "%", "label": "Pack count: flat amount", "description": "Percent added to an area's pack count (100%) before the multiplier: with 50 and a multiplier of 2, an area has (100% + 50%) x 2 = 300%, three times its packs.", "when": {"enabled": true}},
+        "packSizeMultiplier": {"type": "number", "default": 2, "min": 0.01, "max": 100, "step": 0.01, "format": "multiplier", "label": "Pack size multiplier", "description": "Multiplies an area's pack size, after the flat amount is added: 2 makes 100% pack size 200%, and a map's 150% 300%.", "when": {"enabled": true}},
+        "packSizeFlat": {"type": "number", "default": 0, "min": 0, "max": 10000, "step": 0.01, "unit": "%", "label": "Pack size: flat amount", "description": "Percent added to an area's pack size before the multiplier: with 100 and a multiplier of 2, 100% pack size becomes 400%.", "when": {"enabled": true}},
+        "magicMultiplier": {"type": "number", "default": 2, "min": 0, "max": 100, "step": 0.01, "format": "multiplier", "label": "Magic monsters multiplier", "description": "Multiplies the number of magic packs an area rolls (100%, plus a map's increased number of magic monsters), after the flat amount is added. Only raises: below 100% the area keeps the magic packs it rolled.", "when": {"enabled": true}},
+        "magicFlat": {"type": "number", "default": 0, "min": 0, "max": 10000, "step": 0.01, "unit": "%", "label": "Magic monsters: flat amount", "description": "Percent added to the number of magic monsters before the multiplier, as a map's \"increased number of magic monsters\".", "when": {"enabled": true}},
+        "rareMultiplier": {"type": "number", "default": 2, "min": 0, "max": 100, "step": 0.01, "format": "multiplier", "label": "Rare monsters multiplier", "description": "Multiplies the number of rare packs an area rolls (100%, plus a map's increased number of rare monsters), after the flat amount is added. Only raises: below 100% the area keeps the rare packs it rolled.", "when": {"enabled": true}},
+        "rareFlat": {"type": "number", "default": 0, "min": 0, "max": 10000, "step": 0.01, "unit": "%", "label": "Rare monsters: flat amount", "description": "Percent added to the number of rare monsters before the multiplier, as a map's \"increased number of rare monsters\".", "when": {"enabled": true}}
+      }
+    },
+    "passiveMultiplier": {
+      "type": "group", "label": "Passive Multiplier",
+      "description": "Multiplies what the passive tree's small passives and notables give (cluster jewel passives included) and, separately, the Atlas tree's, ascendancy nodes', mastery effects' and drawbacks'. Keystones are unchanged. The tree's tooltips show the multiplied values from the next game start.",
+      "settings": {
+        "enabled": {"type": "bool", "default": true, "label": "Enabled", "description": "Turns Passive Multiplier on or off."},
+        "passiveTreeMultiplier": {"type": "number", "default": 2, "min": 0, "max": 100, "step": 0.01, "format": "multiplier", "label": "Passive tree", "description": "How many times what the passive tree's small passives and notables give, cluster jewel passives included (2 doubles them, 1 leaves them as they are). Keystones are unchanged; ascendancy nodes and masteries have their own settings, and so are on/off effects such as \"Cannot be Frozen\". Drawbacks on a node grow with it. Values are rounded down, as the game rounds increased effect. Re-enter an area for the character; restart the game for the tree's tooltips.", "when": {"enabled": true}},
+        "ascendancyMultiplier": {"type": "number", "default": 1, "min": 0, "max": 100, "step": 0.01, "format": "multiplier", "label": "Ascendancy node power", "description": "How many times what ascendancy nodes give: normal, Phrecia, Bloodline and Affliction's Wildwood ascendancies (2 doubles them, 1 leaves them as they are). On/off effects stay as they are. Values are rounded down. Re-enter an area for the character; restart the game for the tooltips.", "when": {"enabled": true}},
+        "masteryMultiplier": {"type": "number", "default": 1, "min": 0, "max": 100, "step": 0.01, "format": "multiplier", "label": "Mastery effects", "description": "How many times what the masteries' selected effects give (2 doubles them, 1 leaves them as they are). On/off effects such as \"Cannot be Ignited\" stay as they are, and a mastery's drawback (Two Hand Mastery's reduced Attack Speed) takes the Downsides setting instead. Values are rounded down. Re-enter an area for the character; restart the game for the tooltips.", "when": {"enabled": true}},
+        "downsideMultiplier": {"type": "number", "default": 1, "min": 0, "max": 100, "step": 0.01, "format": "multiplier", "label": "Downsides", "description": "How many times a node's or mastery effect's drawbacks, in place of the passive tree's, the ascendancies' or the masteries' multiplier: 1 keeps the game's values, 0.5 halves them (Mistress of Sacrifice's reduced Offering effect on you), 0 removes them. A drawback is what makes the player weaker, such as reduced effect on you or increased damage taken. Re-enter an area for the character; restart the game for the tooltips.", "when": {"enabled": true}},
+        "atlasTreeMultiplier": {"type": "number", "default": 2, "min": 0, "max": 100, "step": 0.01, "format": "multiplier", "label": "Atlas tree", "description": "How many times what the Atlas passive tree's small passives and notables give (2 doubles them, 1 leaves them as they are). Keystones are unchanged, and so are on/off effects such as \"Strongboxes are Corrupted\". Applies to the maps opened after it changes; restart the game for the tree's tooltips.", "when": {"enabled": true}}
+      }
+    },
+    "stashLimits": {
+      "type": "group", "label": "Stash Limits",
+      "description": "Raises the Gem and Flask tabs from 500 items to the most the game's grid allows, and stacks in the special tabs to 65,535.",
+      "settings": {
+        "enabled": {"type": "bool", "default": true, "label": "Enabled", "description": "Turns Stash Limits on or off."},
+        "gemTabRows": {"type": "integer", "default": 255, "min": 2, "max": 255, "label": "Gem tab rows", "description": "Rows in the Gem tab's grid, 250 gems each. The game's default is 2 (500 gems); 255, the most the game allows, holds 63,750.", "when": {"enabled": true}},
+        "flaskTabRows": {"type": "integer", "default": 255, "min": 4, "max": 255, "label": "Flask tab rows", "description": "Rows in the Flask tab's grid. A flask takes two rows, so every two rows hold 250 flasks. The game's default is 4 (500 flasks); 255 holds 31,750.", "when": {"enabled": true}},
+        "stackLimit": {"type": "integer", "default": 65535, "min": 1, "max": 65535, "label": "Special tab stack limit", "description": "How many of one item a cell of a special tab holds (essence, fragment, delve, blight, delirium, breach and the like; 5,000 in the game). 65,535 is the most a stack can be. It only ever raises a limit: lifeforce's 50,000 stays unless this is higher.", "when": {"enabled": true}},
+        "currencyTab": {"type": "bool", "default": true, "label": "Also the Currency and Ultimatum tabs", "description": "Apply the stack limit to the Currency and Ultimatum tabs too (10,000 for most currency in the game).", "when": {"enabled": true}}
+      }
+    }
+  }
+}

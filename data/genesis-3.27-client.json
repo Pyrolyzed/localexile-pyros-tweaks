@@ -1,0 +1,346 @@
+{
+ "CurrencyNode3": [
+  [
+   "brequel_currency_fruit_additional_item_%",
+   25
+  ],
+  [
+   "brequel_currency_fruit_can_create_mutated_currency",
+   1
+  ]
+ ],
+ "CurrencyNode4": [
+  [
+   "brequel_currency_fruit_additional_item_%",
+   25
+  ],
+  [
+   "brequel_currency_fruit_graft_currency_chance_+%",
+   100
+  ],
+  [
+   "brequel_currency_fruit_mutated_currency_chance_+%",
+   100
+  ]
+ ],
+ "EquipmentNode10": [
+  [
+   "brequel_equipment_fruit_mana_modifier_chance_+%",
+   1000
+  ]
+ ],
+ "EquipmentNode10neg": [
+  [
+   "brequel_equipment_fruit_mana_modifier_chance_+%",
+   -80
+  ]
+ ],
+ "EquipmentNode11": [
+  [
+   "brequel_equipment_fruit_defence_modifier_chance_+%",
+   1000
+  ]
+ ],
+ "EquipmentNode11neg": [
+  [
+   "brequel_equipment_fruit_defence_modifier_chance_+%",
+   -80
+  ]
+ ],
+ "EquipmentNode12": [
+  [
+   "brequel_equipment_fruit_attribute_modifier_chance_+%",
+   1000
+  ]
+ ],
+ "EquipmentNode12neg": [
+  [
+   "brequel_equipment_fruit_attribute_modifier_chance_+%",
+   -80
+  ]
+ ],
+ "EquipmentNode13": [
+  [
+   "brequel_equipment_fruit_resistance_modifier_chance_+%",
+   1000
+  ]
+ ],
+ "EquipmentNode13neg": [
+  [
+   "brequel_equipment_fruit_resistance_modifier_chance_+%",
+   -80
+  ]
+ ],
+ "EquipmentNode14": [
+  [
+   "brequel_equipment_fruit_attack_modifier_chance_+%",
+   1000
+  ]
+ ],
+ "EquipmentNode14neg": [
+  [
+   "brequel_equipment_fruit_attack_modifier_chance_+%",
+   -80
+  ]
+ ],
+ "EquipmentNode15": [
+  [
+   "brequel_equipment_fruit_caster_modifier_chance_+%",
+   1000
+  ]
+ ],
+ "EquipmentNode15neg": [
+  [
+   "brequel_equipment_fruit_caster_modifier_chance_+%",
+   -80
+  ]
+ ],
+ "EquipmentNode16": [
+  [
+   "brequel_equipment_fruit_critical_modifier_chance_+%",
+   1000
+  ]
+ ],
+ "EquipmentNode16neg": [
+  [
+   "brequel_equipment_fruit_critical_modifier_chance_+%",
+   -80
+  ]
+ ],
+ "EquipmentNode17_": [
+  [
+   "brequel_equipment_fruit_speed_modifier_chance_+%",
+   1000
+  ]
+ ],
+ "EquipmentNode17neg": [
+  [
+   "brequel_equipment_fruit_speed_modifier_chance_+%",
+   -80
+  ]
+ ],
+ "EquipmentNode1a": [
+  [
+   "brequel_equipment_fruit_item_level_+",
+   1
+  ]
+ ],
+ "EquipmentNode1b": [
+  [
+   "brequel_equipment_fruit_item_level_+",
+   1
+  ]
+ ],
+ "EquipmentNode2": [
+  [
+   "brequel_equipment_fruit_mod_tier_rating_+",
+   50
+  ]
+ ],
+ "EquipmentNode20a": [
+  [
+   "brequel_equipment_fruit_mod_tier_rating_+",
+   25
+  ]
+ ],
+ "EquipmentNode20c": [
+  [
+   "brequel_equipment_fruit_weapon_and_armour_X_lucky_socket_number_and_links_rolls",
+   150
+  ]
+ ],
+ "EquipmentNode22": [
+  [
+   "brequel_equipment_fruit_armour_chance_+%",
+   400
+  ],
+  [
+   "brequel_equipment_fruit_item_level_+",
+   1
+  ]
+ ],
+ "EquipmentNode24": [
+  [
+   "brequel_equipment_fruit_item_level_+",
+   1
+  ],
+  [
+   "brequel_equipment_fruit_jewellery_chance_+%",
+   400
+  ]
+ ],
+ "EquipmentNode2a": [
+  [
+   "brequel_equipment_fruit_additional_item_%",
+   50
+  ]
+ ],
+ "EquipmentNode2b": [
+  [
+   "brequel_equipment_fruit_additional_item_%",
+   50
+  ]
+ ],
+ "EquipmentNode3b": [
+  [
+   "brequel_equipment_fruit_mod_tier_rating_+",
+   50
+  ]
+ ],
+ "EquipmentNode3c": [
+  [
+   "brequel_equipment_fruit_additional_item_%",
+   50
+  ]
+ ],
+ "EquipmentNode4": [
+  [
+   "brequel_equipment_fruit_physical_modifier_chance_+%",
+   1000
+  ]
+ ],
+ "EquipmentNode4neg": [
+  [
+   "brequel_equipment_fruit_physical_modifier_chance_+%",
+   -80
+  ]
+ ],
+ "EquipmentNode5": [
+  [
+   "brequel_equipment_fruit_fire_modifier_chance_+%",
+   1000
+  ]
+ ],
+ "EquipmentNode5neg": [
+  [
+   "brequel_equipment_fruit_fire_modifier_chance_+%",
+   -80
+  ]
+ ],
+ "EquipmentNode6": [
+  [
+   "brequel_equipment_fruit_cold_modifier_chance_+%",
+   1000
+  ]
+ ],
+ "EquipmentNode6neg": [
+  [
+   "brequel_equipment_fruit_cold_modifier_chance_+%",
+   -80
+  ]
+ ],
+ "EquipmentNode7_": [
+  [
+   "brequel_equipment_fruit_lightning_modifier_chance_+%",
+   1000
+  ]
+ ],
+ "EquipmentNode7neg": [
+  [
+   "brequel_equipment_fruit_lightning_modifier_chance_+%",
+   -80
+  ]
+ ],
+ "EquipmentNode8": [
+  [
+   "brequel_equipment_fruit_chaos_modifier_chance_+%",
+   1000
+  ]
+ ],
+ "EquipmentNode8neg": [
+  [
+   "brequel_equipment_fruit_chaos_modifier_chance_+%",
+   -80
+  ]
+ ],
+ "EquipmentNode9": [
+  [
+   "brequel_equipment_fruit_life_modifier_chance_+%",
+   1000
+  ]
+ ],
+ "EquipmentNode9neg": [
+  [
+   "brequel_equipment_fruit_life_modifier_chance_+%",
+   -80
+  ]
+ ],
+ "UniqueItemsNode29": [
+  [
+   "brequel_unique_fruit_weapon_and_armour_X_lucky_socket_number_and_links_rolls",
+   150
+  ]
+ ],
+ "UniqueItemsNode3": [
+  [
+   "brequel_unique_fruit_mutation_chance_+%",
+   15
+  ]
+ ],
+ "UniqueItemsNode30": [
+  [
+   "brequel_unique_fruit_multiple_mutation_chance_%",
+   20
+  ],
+  [
+   "brequel_unique_fruit_mutation_chance_+%",
+   50
+  ]
+ ],
+ "UniqueItemsNode33": [
+  [
+   "brequel_unique_fruit_mutation_chance_+%",
+   -150
+  ]
+ ],
+ "UniqueItemsNode3a": [
+  [
+   "brequel_unique_fruit_mutation_chance_+%",
+   15
+  ]
+ ],
+ "UniqueItemsNode3b": [
+  [
+   "brequel_unique_fruit_mutation_chance_+%",
+   15
+  ]
+ ],
+ "UniqueItemsNode3c": [
+  [
+   "brequel_unique_fruit_mutation_chance_+%",
+   15
+  ]
+ ],
+ "UniqueItemsNode3d": [
+  [
+   "brequel_unique_fruit_mutation_chance_+%",
+   15
+  ]
+ ],
+ "UniqueItemsNode3e": [
+  [
+   "brequel_unique_fruit_mutation_chance_+%",
+   15
+  ]
+ ],
+ "UniqueItemsNode3f": [
+  [
+   "brequel_unique_fruit_mutation_chance_+%",
+   30
+  ],
+  [
+   "brequel_unique_fruit_special_unique_chance_+%",
+   100
+  ]
+ ],
+ "UniqueItemsNode3g": [
+  [
+   "brequel_unique_fruit_additional_item_%",
+   50
+  ],
+  [
+   "brequel_unique_fruit_mutation_chance_+%",
+   30
+  ]
+ ]
+}

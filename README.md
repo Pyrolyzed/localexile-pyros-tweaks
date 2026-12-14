@@ -1,0 +1,74 @@
+# Pyro's Tweaks
+
+Pyrolyzed's LocalExile tweaks in one mod. Each feature has its own section in Waypoint's settings, with an
+**Enabled** switch and its own options.
+
+| Feature | What it does |
+|---|---|
+| Auto-Level Gems | Shift+click a gem's level-up arrow and it levels up by itself from then on; lock it to stop. `/autolevel [clear]` |
+| Cosmetic Tiers Unlocked | Every tier of every tiered cosmetic, and every Currency Orb Charge Effect |
+| Experience Multiplier | Kill experience (`/xp_mult`), passive points per level, ascendancy points per Labyrinth, Book of Skill points, Atlas points |
+| Foulborn Affinity | A Foulborn stash tab affinity: Ctrl + click sends Foulborn uniques to that tab |
+| Gamble Prices by Character Level | Gold gambling priced by the current character's level |
+| Genesis Tree 3.27 | The Genesis Tree's 52 nerfed nodes at their 3.27 values, more points per sub-tree |
+| Pack Scaling | Pack count, pack size, magic and rare monsters: multipliers and flat amounts |
+| Passive Multiplier | Passive tree, Atlas tree, ascendancy, mastery and drawback multipliers, with matching tooltips |
+| Stash Limits | Gem and Flask tabs up to 255 rows, special tab stacks up to 65,535 |
+
+Server changes apply when a setting is saved (the mod reloads). Client changes (tooltips, unlocked tiers, the Foulborn
+tab setting, Auto-Level Gems' Shift+click) apply at the next game start.
+
+It replaces the separate mods AutoLevelGems, CosmeticTiers, ExperienceMultiplier, FoulbornAffinity,
+GambleCharacterLevel, Genesis327, PackScaling, PassiveMultiplier and StashLimits: uninstall those first.
+
+## Installing
+
+1. **Core patches.** The mod uses hooks LocalExile doesn't have yet; without every patch the mod does not compile.
+   The patches in `core-patch/` are against upstream `main`. Close LocalExile first.
+
+   - Source install (LocalExile-Dev), from the checkout:
+
+     ```powershell
+     Get-ChildItem 'D:\Games\LocalExile\My Mods\PyrosTweaks\core-patch\*.patch' | Sort-Object Name | ForEach-Object { git apply $_.FullName }
+     ```
+
+     ```powershell
+     dotnet build GameServer.slnx
+     ```
+
+     Leave the changes uncommitted so Waypoint's update (`git pull --ff-only`) keeps working; reapply after an update
+     if a patch conflicts. `gem-level-up-clicked-hook.patch` may already be applied (`git apply --check` tells).
+   - Release install: `core-patch\install-core-patches.ps1 -LocalExile <install>`, after every LocalExile update.
+
+2. **Client tables** (game data, never committed), from a release install's client:
+
+   ```powershell
+   .\tools\build-client-tables.ps1
+   ```
+
+3. **Build and install:**
+
+   ```powershell
+   .\build.ps1
+   ```
+
+   Then Waypoint → Mods → **Install from folder** → `out\pyrostweaks`. Restart the game for the client half.
+
+## Core patches
+
+| Patch | Adds | For |
+|---|---|---|
+| `gem-level-up-clicked-hook` | `GameEvents.GemLevelUpClicked` | Auto-Level Gems |
+| `genesis-tree-hooks` | `BreachGenesisTree.NodeStatsHook`, `PointsHook` | Genesis Tree |
+| `pack-scale-hooks` | `GameHooks.AreaPackScale`, `AreaPackDensity` (LocalExile#2264) | Pack Scaling |
+| `passive-multiplier-hooks` | `PassiveTree.StatsHook`, `MasteryStatsHook`, `AtlasPassives.StatsHook`, `ClusterJewelStats.AlsoGrantHook` | Passive Multiplier |
+| `passive-stat-caps` | `StatCaps.Hook` | Passive Multiplier |
+| `progression-hooks` | `AscendancyRules.AwardPointsHook`, `QuestStaticRewards.BookPointsHook`, `AtlasPointRules.PointsHook` | Experience Multiplier |
+| `stash-league-layout` | a new league's stash copies Standard's tab layout; `AccountStash.UpgradeToPremium` | (general) |
+| `stash-limit-hooks` | `GameEvents.StashStackLimit`, `StashTabGrid` | Stash Limits |
+| `stash-tab-deposit` | `GameEvents.StashDepositTabs` | Foulborn Affinity |
+| `used-currency-bits-hook` | `Game.UsedCurrencyBitsHook` | Cosmetic Tiers |
+
+## License
+
+Experience Multiplier's kill experience part comes from LocalExile-Mods' Fast Campaign (Apache-2.0, see `LICENSE`).

@@ -1,0 +1,96 @@
+diff --git a/Modules/Core/Game/Item/Stash.cs b/Modules/Core/Game/Item/Stash.cs
+index be8491bad..f310484dd 100644
+--- a/Modules/Core/Game/Item/Stash.cs
++++ b/Modules/Core/Game/Item/Stash.cs
+@@ -12,8 +12,17 @@ public static partial class Game
+             : PersonalStashOf(player);
+ 
+     // The personal stash (and the account's gold, kept with it), whichever stash panel is open: the account's in the
+-    // character's league (AccountStash.Key).
+-    public static AccountStash PersonalStashOf(Player player) => AccountStash.For(AccountStash.Key(player.Character.Account ?? CharacterName(player), player.Character.League), ItemsFor(player));
++    // character's league (AccountStash.Key). A league's first stash takes its tabs (not their items) from the account's
++    // Standard stash, or SSF Standard's for a Solo Self-Found league, as the real game does.
++    public static AccountStash PersonalStashOf(Player player)
++    {
++        string account = player.Character.Account ?? CharacterName(player);
++        string layoutLeague = player.Character.Ssf ? SsfStandard : GameServer.Core.Accounts.LeagueCatalog.Standard;
++        return AccountStash.For(AccountStash.Key(account, player.Character.League), ItemsFor(player), AccountStash.Key(account, layoutLeague));
++    }
++
++    /// <summary>The permanent Solo Self-Found league (Leagues/SSF Standard).</summary>
++    const string SsfStandard = "SSF Standard";
+ 
+     // The guild stash: shared by members of the same guild when in a guild, else per-account fallback. SSF refuses it.
+     public static AccountStash GuildStashOf(Player player) =>
+diff --git a/src/GameServer.Gateway/Saves/AccountStash.cs b/src/GameServer.Gateway/Saves/AccountStash.cs
+index d7b6ec85c..37542da0b 100644
+--- a/src/GameServer.Gateway/Saves/AccountStash.cs
++++ b/src/GameServer.Gateway/Saves/AccountStash.cs
+@@ -136,6 +136,27 @@ public sealed partial class AccountStash
+     /// data doesn't know stops the load (<see cref="UnknownSavedItemException"/>) and the save stays as it is.</summary>
+     public static AccountStash For(string account, ItemCatalog catalog) => Create(account, catalog, FirstInventoryId, FirstItemId, StarterTabs);
+ 
++    /// <summary>The account's stash like <see cref="For(string, ItemCatalog)"/>, but a stash made for the first time takes
++    /// its tabs from the stash under <paramref name="layoutFrom"/> when there is one (<see cref="LayoutOf"/>): a new
++    /// league's stash starts with the account's Standard tabs, in their order, names, colours, folders and affinities,
++    /// without their items. Null, the same key or no such stash: the starter tabs.</summary>
++    public static AccountStash For(string account, ItemCatalog catalog, string? layoutFrom) =>
++        layoutFrom is null || layoutFrom.Equals(account, StringComparison.OrdinalIgnoreCase)
++            ? For(account, catalog)
++            : Create(account, catalog, FirstInventoryId, FirstItemId, StarterTabs, () => LayoutOf(layoutFrom));
++
++    /// <summary>The tab headers of the stash under <paramref name="key"/> (the loaded stash's, else its save), emptied:
++    /// no items and nothing Public. Hidden tabs and the Map and Unique tabs' pages stay, so every tab keeps its index and
++    /// a folder or page its parent. Null for no such stash.</summary>
++    public static SavedTab[]? LayoutOf(string key)
++    {
++        IEnumerable<SavedTab>? tabs;
++        if (ByAccount.TryGetValue(key, out var loaded))
++            lock (loaded._lock) tabs = [.. loaded._tabs.Select(t => t.Saved)];
++        else tabs = Load(key)?.Tabs;
++        return tabs is null ? null : [.. tabs.Select(t => t with { Items = [], Public = false })];
++    }
++
+     /// <summary>Shared league-wide storage key for <see cref="IPlayerWorld.LeagueData"/> (across all accounts in the league).</summary>
+     public static string LeagueKey(string? league)
+     {
+@@ -274,7 +295,8 @@ public sealed partial class AccountStash
+         catch (JsonException) { return []; }
+     }
+ 
+-    static AccountStash Create(string account, ItemCatalog catalog, uint firstInventoryId, uint firstItemId, SavedTab[] starter) =>
++    static AccountStash Create(string account, ItemCatalog catalog, uint firstInventoryId, uint firstItemId, SavedTab[] starter,
++        Func<SavedTab[]?>? fresh = null) =>
+         ByAccount.GetOrAdd(account, name =>
+         {
+             var stash = new AccountStash(name) { _mods = catalog.Mods, _rules = catalog.Stash, _firstInventoryId = firstInventoryId, _firstItemId = firstItemId };
+@@ -284,7 +306,7 @@ public sealed partial class AccountStash
+                 ? JsonSerializer.Deserialize<HashSet<int>>(pubJson) ?? [] : new HashSet<int>();
+             var itemNotes = stash._moduleData.TryGetValue(ItemNotesModuleKey, out var notesJson)
+                 ? JsonSerializer.Deserialize<Dictionary<uint, string>>(notesJson) ?? [] : new Dictionary<uint, string>();
+-            var headers = save?.Tabs ?? [.. starter];
++            var headers = save?.Tabs ?? [.. fresh?.Invoke() is { Length: > 0 } layout ? layout : starter];
+             // A stash saved before a starter tab existed gets it at the end: a special tab type it has none of (Delve,
+             // Blight, Unique …: 2026-10-22), or a normal tab "3" / "4" (the real game starts with four).
+             var added = save is null ? [] : starter.Where(s => s.Type is not (0 or 1 or 2 or 7) ? headers.All(h => h.Type != s.Type)
+@@ -678,6 +700,20 @@ public sealed partial class AccountStash
+     /// game: the tab settings then offer the name and colour (record flag 0x02).</summary>
+     static bool IsPremium(byte type) => type is not (0 or 16);
+ 
++    /// <summary>Makes a normal tab a premium one (the shop's premium tab, as a dev tool: same 12 × 12 grid, so its items
++    /// stay where they are). False for no such tab, a hidden one or one that is not a normal tab. The client's tab list
++    /// (0x21, on entering an area) shows the change.</summary>
++    public bool UpgradeToPremium(int tab)
++    {
++        lock (_lock)
++        {
++            if (tab < 0 || tab >= _tabs.Count || _tabs[tab].Saved is not { Type: 0, Hidden: false, UniqueCategory: 0 }) return false;
++            _tabs[tab].Saved = _tabs[tab].Saved with { Type = 1 };
++        }
++        Persist();
++        return true;
++    }
++
+     /// <summary>Renames a premium tab or a folder (C→S 0xcd; the settings send it for either, 0x14025b9b0). False for no
+     /// such tab, another tab that is not premium or an empty name.</summary>
+     public bool Rename(int tab, string name)

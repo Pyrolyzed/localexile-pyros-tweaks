@@ -1,0 +1,146 @@
+diff --git a/Modules/Core/Game/Passive/AtlasPassives.cs b/Modules/Core/Game/Passive/AtlasPassives.cs
+index 8e2726a0b..cae835b46 100644
+--- a/Modules/Core/Game/Passive/AtlasPassives.cs
++++ b/Modules/Core/Game/Passive/AtlasPassives.cs
+@@ -20,7 +20,38 @@ public sealed class AtlasPassives
+ 
+     public sealed record Node(ushort GraphId, string Id, string Name, bool IsNotable, bool IsKeystone,
+         IReadOnlyList<(uint Key, int Value)> Stats, bool IsJustIcon = false, int SkillPoints = 0, int SkillPointsHardMode = 0,
+-        bool IsWormhole = false);
++        bool IsWormhole = false)
++    {
++        readonly IReadOnlyList<(uint Key, int Value)> _baseStats = Stats;
++
++        /// <summary>The node's stats as its <c>PassiveSkills</c> row has them, before <see cref="StatsHook"/>.</summary>
++        public IReadOnlyList<(uint Key, int Value)> BaseStats => _baseStats;
++
++        /// <summary>The node's stats: its row's, or what <see cref="StatsHook"/> makes of them.</summary>
++        public IReadOnlyList<(uint Key, int Value)> Stats
++        {
++            get => HookedStats(this, _baseStats);
++            init => _baseStats = value;
++        }
++    }
++
++    // ---- Mod hook: a mod sets it when it loads and puts null back when it unloads ----
++
++    /// <summary>An Atlas node's stats everywhere the server reads them (the tree's composed stats, every map's area stats):
++    /// a mod returns other stats, or null for the node's own. The result is kept per node until the hook changes.</summary>
++    public static Func<Node, IReadOnlyList<(uint Key, int Value)>, IReadOnlyList<(uint Key, int Value)>?>? StatsHook { get; set; }
++
++    sealed record HookedEntry(object Hook, IReadOnlyList<(uint Key, int Value)> Stats);
++    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Node, HookedEntry> _hooked = new();
++
++    static IReadOnlyList<(uint Key, int Value)> HookedStats(Node node, IReadOnlyList<(uint Key, int Value)> stats)
++    {
++        if (StatsHook is not { } hook) return stats;
++        if (_hooked.TryGetValue(node, out var entry) && ReferenceEquals(entry.Hook, hook)) return entry.Stats;
++        var result = hook(node, stats) ?? stats;
++        _hooked.AddOrUpdate(node, new HookedEntry(hook, result));
++        return result;
++    }
+ 
+     readonly Dictionary<ushort, Node> _nodes;
+ 
+diff --git a/Modules/Core/Game/Passive/ClusterJewelStats.cs b/Modules/Core/Game/Passive/ClusterJewelStats.cs
+index 589fb5338..f0c7a4f25 100644
+--- a/Modules/Core/Game/Passive/ClusterJewelStats.cs
++++ b/Modules/Core/Game/Passive/ClusterJewelStats.cs
+@@ -211,13 +211,23 @@ public static class ClusterJewelStats
+             && Program.Passives.FindById(theme.Passive) is { } passive)
+             foreach (var (key, value) in passive.Stats)
+                 yield return (key, (int)Math.Floor(value * smalls * effect / 100.0));
++        var alsoGrant = AlsoGrantHook;
+         foreach (var (stat, value) in entries)
+         {
+             if (!ThemeStats.TryGetValue(stat, out uint key)) continue;
+-            yield return (key, (int)Math.Floor(value * smalls * effect / 100.0));
++            int granted = alsoGrant is null ? value : alsoGrant(key, value);
++            yield return (key, (int)Math.Floor(granted * smalls * effect / 100.0));
+         }
+     }
+ 
++    // ---- Mod hook: a mod sets it when it loads and puts null back when it unloads ----
++
++    /// <summary>What one small passive's "Added Small Passive Skills also grant" mod gives, before the jewel's small-passive
++    /// effect: the character stat it feeds and the mod's value. A mod returns the value to use. (The theme's own stats and
++    /// the notables come from their <c>PassiveSkills</c> rows, which <see cref="PassiveTree.StatsHook"/> already reaches.)
++    /// </summary>
++    public static Func<uint, int, int>? AlsoGrantHook { get; set; }
++
+     /// <summary>The jewel's notables in the client's placement order: ascending Stats.dat row of their notable stat
+     /// (Path of Building's notableSortOrder). The layout's notable positions take them in this order.</summary>
+     public static List<uint> Notables(Item jewel) =>
+diff --git a/src/GameServer.Gateway/Passive/PassiveTree.cs b/src/GameServer.Gateway/Passive/PassiveTree.cs
+index e40b98e69..2958ed51d 100644
+--- a/src/GameServer.Gateway/Passive/PassiveTree.cs
++++ b/src/GameServer.Gateway/Passive/PassiveTree.cs
+@@ -40,9 +40,67 @@ public sealed class PassiveTree
+         // A property, not a positional parameter, so the constructor and Deconstruct compiled mods call stay as they
+         // were.
+         public bool IsAnointmentOnly { get; init; }
++
++        readonly IReadOnlyList<(uint Key, int Value)> _baseStats = Stats;
++
++        /// <summary>The node's stats as its <c>PassiveSkills</c> row has them, before <see cref="StatsHook"/>.</summary>
++        public IReadOnlyList<(uint Key, int Value)> BaseStats => _baseStats;
++
++        /// <summary>The node's stats: its row's, or what <see cref="StatsHook"/> makes of them.</summary>
++        public IReadOnlyList<(uint Key, int Value)> Stats
++        {
++            get => HookedStats(this, _baseStats);
++            init => _baseStats = value;
++        }
++    }
++
++    // ---- Mod hook: a mod sets it when it loads and puts null back when it unloads ----
++
++    /// <summary>A node's stats everywhere the server reads them (the node and its base stats): a mod returns other stats,
++    /// or null for the node's own. The result is kept per node until the hook changes.</summary>
++    public static Func<Node, IReadOnlyList<(uint Key, int Value)>, IReadOnlyList<(uint Key, int Value)>?>? StatsHook { get; set; }
++
++    sealed record HookedEntry(object Hook, IReadOnlyList<(uint Key, int Value)> Stats);
++    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Node, HookedEntry> _hooked = new();
++
++    static IReadOnlyList<(uint Key, int Value)> HookedStats(Node node, IReadOnlyList<(uint Key, int Value)> stats)
++    {
++        if (StatsHook is not { } hook) return stats;
++        if (_hooked.TryGetValue(node, out var entry) && ReferenceEquals(entry.Hook, hook)) return entry.Stats;
++        var result = hook(node, stats) ?? stats;
++        _hooked.AddOrUpdate(node, new HookedEntry(hook, result));
++        return result;
+     }
+ 
+-    public sealed record MasteryEffect(int Row, ushort Hash, string Id, IReadOnlyList<(uint Key, int Value)> Stats);
++    public sealed record MasteryEffect(int Row, ushort Hash, string Id, IReadOnlyList<(uint Key, int Value)> Stats)
++    {
++        readonly IReadOnlyList<(uint Key, int Value)> _baseStats = Stats;
++
++        /// <summary>The effect's stats as its <c>PassiveSkillMasteryEffects</c> row has them, before <see cref="MasteryStatsHook"/>.</summary>
++        public IReadOnlyList<(uint Key, int Value)> BaseStats => _baseStats;
++
++        /// <summary>The effect's stats: its row's, or what <see cref="MasteryStatsHook"/> makes of them.</summary>
++        public IReadOnlyList<(uint Key, int Value)> Stats
++        {
++            get => HookedMasteryStats(this, _baseStats);
++            init => _baseStats = value;
++        }
++    }
++
++    /// <summary>A mastery effect's stats everywhere the server reads them: a mod returns other stats, or null for the
++    /// effect's own. The result is kept per effect until the hook changes.</summary>
++    public static Func<MasteryEffect, IReadOnlyList<(uint Key, int Value)>, IReadOnlyList<(uint Key, int Value)>?>? MasteryStatsHook { get; set; }
++
++    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<MasteryEffect, HookedEntry> _hookedMasteries = new();
++
++    static IReadOnlyList<(uint Key, int Value)> HookedMasteryStats(MasteryEffect effect, IReadOnlyList<(uint Key, int Value)> stats)
++    {
++        if (MasteryStatsHook is not { } hook) return stats;
++        if (_hookedMasteries.TryGetValue(effect, out var entry) && ReferenceEquals(entry.Hook, hook)) return entry.Stats;
++        var result = hook(effect, stats) ?? stats;
++        _hookedMasteries.AddOrUpdate(effect, new HookedEntry(hook, result));
++        return result;
++    }
+ 
+     private readonly Dictionary<ushort, Node> _nodes;
+     private readonly Dictionary<int, ushort> _rows;

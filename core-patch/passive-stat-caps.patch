@@ -1,0 +1,37 @@
+diff --git a/Modules/Core/Game/Skill/PlayerStatSteps.cs b/Modules/Core/Game/Skill/PlayerStatSteps.cs
+index b61ce8b11..c8b464fd9 100644
+--- a/Modules/Core/Game/Skill/PlayerStatSteps.cs
++++ b/Modules/Core/Game/Skill/PlayerStatSteps.cs
+@@ -58,7 +58,8 @@ public static partial class Game
+     {
+         int perCorpse = stats.GetValueOrDefault(Stat.AttackAndCastSpeedPlusPctPerCorpseConsumedRecently);
+         if (perCorpse <= 0) return 0;
+-        return (int)Math.Min(200L, Math.Min(player.RecentEvents.Amount(StatConditions.ConsumedCorpse, now), 200L) * perCorpse);
++        long cap = StatCaps.Of(StatCaps.CorpsePactSpeed, 200);
++        return (int)Math.Min(cap, Math.Min(player.RecentEvents.Amount(StatConditions.ConsumedCorpse, now), 200L) * perCorpse);
+     }
+ 
+     /// <summary>What a step hands on that is not a stat: the recovery baseline (the Recovery step's).</summary>
+diff --git a/src/GameServer.Gateway/Passive/StatCaps.cs b/src/GameServer.Gateway/Passive/StatCaps.cs
+new file mode 100644
+index 000000000..90e663b40
+--- /dev/null
++++ b/src/GameServer.Gateway/Passive/StatCaps.cs
+@@ -0,0 +1,17 @@
++/// <summary>
++/// Caps the game sets in its own code rather than in a stat (such as "up to a maximum of 200%" in a stat's description),
++/// by name, so a mod that scales stats can scale their caps with them. The names are the ones the game's code passes to
++/// <see cref="Of"/>.
++/// </summary>
++public static class StatCaps
++{
++    /// <summary>Corpse Pact: the most attack and cast speed (%) attack_and_cast_speed_+%_per_corpse_consumed_recently gives.</summary>
++    public const string CorpsePactSpeed = "attack_and_cast_speed_+%_per_corpse_consumed_recently";
++
++    /// <summary>A cap's value: the name and the game's value. A mod sets it when it loads and puts null back when it
++    /// unloads.</summary>
++    public static Func<string, int, int>? Hook { get; set; }
++
++    /// <summary>The cap <paramref name="name"/>: the game's <paramref name="value"/>, or what <see cref="Hook"/> makes of it.</summary>
++    public static int Of(string name, int value) => Hook is { } hook ? hook(name, value) : value;
++}

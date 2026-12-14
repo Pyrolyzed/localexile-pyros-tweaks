@@ -1,0 +1,86 @@
+diff --git a/Modules/Core/Game/Item/Stash.cs b/Modules/Core/Game/Item/Stash.cs
+index f310484dd..ea3f8d11a 100644
+--- a/Modules/Core/Game/Item/Stash.cs
++++ b/Modules/Core/Game/Item/Stash.cs
+@@ -718,7 +718,10 @@ public static partial class Game
+         bool anyMoved = false;
+         foreach (uint id in ids)
+         {
+-            foreach (var (tab, affinity) in move.Tabs)
++            // A mod's tabs for the item (GameEvents.StashDepositTabs) come before the ones the client named.
++            var tabs = ItemOf(items, id) is { } depositing && GameEvents.DepositTabsFor(player, stash, depositing) is { Count: > 0 } first
++                ? [.. first.Select(t => ((ushort)t.Tab, t.Affinity)), .. move.Tabs] : move.Tabs;
++            foreach (var (tab, affinity) in tabs)
+             {
+                 if (tab == InstanceStash.LockerTabIndex)
+                 {
+@@ -767,10 +770,21 @@ public static partial class Game
+         {
+             uint[] ids = [clicked.Id, .. items.Items(row).Where(i => i.Item.TypeHash == clicked.Item.TypeHash && i.Id != clicked.Id).Select(i => i.Id)];
+             foreach (uint id in ids)
+-                await TryCtrlClickToStash(player, stash, tab, id, $"{why} Ctrl + right click, all {ids.Length} stacks", allowCraftingSlot: true);
++                await TryShownTabDeposit(player, stash, tab, id, $"{why} Ctrl + right click, all {ids.Length} stacks");
+             return;
+         }
+-        await TryCtrlClickToStash(player, stash, tab, itemId, why, allowCraftingSlot: true);
++        await TryShownTabDeposit(player, stash, tab, itemId, why);
++    }
++
++    // A Ctrl + click into the tab shown (0xe0): a mod's tabs for the item (GameEvents.StashDepositTabs) come first.
++    static async Task<ItemMoves.Transfer?> TryShownTabDeposit(Player player, AccountStash stash, int tab, uint itemId, string why)
++    {
++        if (ItemOf(ItemsOf(player), itemId) is { } depositing)
++            foreach (var (first, _) in GameEvents.DepositTabsFor(player, stash, depositing))
++                if (first != tab && await TryCtrlClickToStash(player, stash, first, itemId, $"{why} (a mod's tab for it, not {tab})",
++                    allowCraftingSlot: true) is { } rerouted)
++                    return rerouted;
++        return await TryCtrlClickToStash(player, stash, tab, itemId, why, allowCraftingSlot: true);
+     }
+ 
+     public static Task CtrlClickToStash(Player player, int tab, uint itemId, string why) =>
+@@ -808,6 +822,9 @@ public static partial class Game
+         return moved;
+     }
+ 
++    static Item? ItemOf(PlayerInventories items, uint itemId) =>
++        items.RowOf(itemId) is byte row ? items.Items(row).FirstOrDefault(i => i.Id == itemId)?.Item : null;
++
+     // An item out of a stash tab into the main inventory (C→S 0xe3 / 0xf5 / 0xf9), a stack onto the inventory's stacks first
+     // (ItemMoves.StashToInventory), one transaction.
+     public static async Task TakeFromStash(Player player, int tab, uint itemId, bool all, byte? kind = null)
+diff --git a/src/GameServer.Gateway/Modding/GameEvents.cs b/src/GameServer.Gateway/Modding/GameEvents.cs
+index 88e8d9805..6407a742b 100644
+--- a/src/GameServer.Gateway/Modding/GameEvents.cs
++++ b/src/GameServer.Gateway/Modding/GameEvents.cs
+@@ -1287,6 +1287,11 @@ public static class GameEvents
+     /// loads. Only for tabs without a slot per item type (the Flask and Gem tabs): a slotted tab's slots are cells of its
+     /// grid. Every subscriber runs, whatever its leagues; a change applies from the next time a tab's grid is read.</summary>
+     public static readonly GameEvent<Func<byte, (byte Width, byte Height), (byte Width, byte Height)>> StashTabGrid = new();
++    /// <summary>Tabs a Ctrl + click deposit tries first for an item, before the tab the client chose: the affinity tab it
++    /// named (C→S 0xe1) or the tab shown (0xe0). The player, the stash it goes into and the item; a subscriber returns the
++    /// tabs, each with the StashTabAffinityId row it matched (the client is told it in S→C 0xd5), or null for none. The
++    /// tabs of every subscriber are tried in turn; one without room is passed over, and the client's choice comes last.</summary>
++    public static readonly GameEvent<Func<Player, AccountStash, Item, IReadOnlyList<(int Tab, byte Affinity)>?>> StashDepositTabs = new();
+     /// <summary>A warcry with open_nearby_chests_on_warcry went off: a module opens its chests within the radius (cells).</summary>
+     public static readonly GameEvent<Func<Player, (int X, int Y), int, Task>> ChestsOpened = new();
+     /// <summary>A player's skill hit or projectile landed at a point: the breakables (barrels, pots, urns) within the
+@@ -2289,6 +2294,19 @@ public static class GameEvents
+         return "";
+     }
+ 
++    /// <summary>The tabs <see cref="StashDepositTabs"/>'s subscribers put first for this deposit, in order.</summary>
++    public static IReadOnlyList<(int Tab, byte Affinity)> DepositTabsFor(Player player, AccountStash stash, Item item)
++    {
++        List<(int Tab, byte Affinity)>? tabs = null;
++        foreach (var (owner, run) in StashDepositTabs.Subscribers(player))
++        {
++            IReadOnlyList<(int Tab, byte Affinity)>? some = null;
++            if (GameEventOwners.Guard(owner, nameof(StashDepositTabs), () => some = run(player, stash, item)) && some is { Count: > 0 })
++                (tabs ??= []).AddRange(some);
++        }
++        return tabs ?? [];
++    }
++
+     public static bool CanManageGuildStash(Player player)
+     {
+         foreach (var (owner, run) in GuildCanManageStash.Subscribers(player))
