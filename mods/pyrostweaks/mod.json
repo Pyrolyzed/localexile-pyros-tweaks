@@ -3,7 +3,7 @@
   "name": "Pyro's Tweaks",
   "description": "Pyrolyzed's tweaks in one mod, each with its own on/off switch and settings section: Auto-Level Gems, Cosmetic Tiers Unlocked, Experience Multiplier, Foulborn Affinity, Gamble Prices by Character Level, Gold Pickup Radius, Genesis Tree 3.27, Pack Scaling, Passive Multiplier, Roll Bias and Stash Limits. Needs LocalExile with its core patches (core-patch/) and the LECE client half.",
   "author": "Pyrolyzed",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "compatibleClientVersions": ["0.8.0-main.202612131827"],
   "kind": "feature",
   "depends": ["Game", "Breach"],

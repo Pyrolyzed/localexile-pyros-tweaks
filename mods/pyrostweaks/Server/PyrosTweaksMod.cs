@@ -17,6 +17,7 @@ public sealed record PyrosTweaksSettings(
     Toggle GambleCharacterLevel,
     GoldPickupSettings GoldPickup,
     Genesis327Settings GenesisTree,
+    Toggle IgnoreAttributeRequirements,
     PackScalingSettings PackScaling,
     PassiveMultiplierSettings PassiveMultiplier,
     RollBiasSettings RollBias,
@@ -45,6 +46,7 @@ public sealed class PyrosTweaksMod : IMod, IDisposable
         Start(mod, settings, "Gamble Prices by Character Level", settings.GambleCharacterLevel.Enabled, new GambleCharacterLevelTweak());
         Start(mod, settings, "Gold Pickup Radius", settings.GoldPickup.Enabled, new GoldPickupRadiusTweak());
         Start(mod, settings, "Genesis Tree 3.27", settings.GenesisTree.Enabled, new Genesis327Tweak());
+        Start(mod, settings, "Ignore Attribute Requirements", settings.IgnoreAttributeRequirements.Enabled, new IgnoreAttributeRequirementsTweak());
         Start(mod, settings, "Pack Scaling", settings.PackScaling.Enabled, new PackScalingTweak());
         Start(mod, settings, "Roll Bias", settings.RollBias.Enabled, new RollBiasTweak());
         Start(mod, settings, "Stash Limits", settings.StashLimits.Enabled, new StashLimitsTweak());

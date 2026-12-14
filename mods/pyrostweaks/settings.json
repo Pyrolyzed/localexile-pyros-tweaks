@@ -65,6 +65,13 @@
         "miscPoints": {"type": "integer", "default": 4, "min": 0, "max": 8, "label": "Misc points", "description": "Points the Mysterious (Misc) sub-tree earns in all (3.29 and 3.28: 3; 8 allocates every node). 3.27 gave at least 3; its exact number is not published.", "when": {"enabled": true}}
       }
     },
+    "ignoreAttributeRequirements": {
+      "type": "group", "label": "Ignore Attribute Requirements",
+      "description": "Items and gems ask for no Strength, Dexterity or Intelligence, like Supreme Ostentation, but your attributes still give their bonuses (life, accuracy, mana...). Level requirements stay. Applies when you next equip something or enter an area.",
+      "settings": {
+        "enabled": {"type": "bool", "default": false, "label": "Enabled", "description": "Turns Ignore Attribute Requirements on or off."}
+      }
+    },
     "packScaling": {
       "type": "group", "label": "Pack Scaling",
       "description": "Multiplies (and adds to) the number of packs, pack size and the number of magic and rare monsters in every area, campaign and maps, with decimal multipliers. New areas have them; an area already open keeps its monsters.",

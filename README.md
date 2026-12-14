@@ -12,6 +12,7 @@ Pyrolyzed's LocalExile tweaks in one mod. Each feature has its own section in Wa
 | Gamble Prices by Character Level | Gold gambling priced by the current character's level |
 | Gold Pickup Radius | Multiplies how far away gold is picked up by itself |
 | Genesis Tree 3.27 | The Genesis Tree's 52 nerfed nodes at their 3.27 values, more points per sub-tree |
+| Ignore Attribute Requirements | Items and gems ask for no attributes (off by default); attributes keep their bonuses |
 | Pack Scaling | Pack count, pack size, magic and rare monsters: multipliers and flat amounts |
 | Passive Multiplier | Passive tree, Atlas tree, ascendancy, mastery and drawback multipliers, with matching tooltips |
 | Roll Bias | Unique modifier values and armour base defences biased toward their best (or worst) end; 100 always rolls the max |
