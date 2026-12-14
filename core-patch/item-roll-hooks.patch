@@ -1,0 +1,90 @@
+diff --git a/src/GameServer.Gateway/Item/CurrencyEffects.cs b/src/GameServer.Gateway/Item/CurrencyEffects.cs
+index 76b398ccd..98f96930c 100644
+--- a/src/GameServer.Gateway/Item/CurrencyEffects.cs
++++ b/src/GameServer.Gateway/Item/CurrencyEffects.cs
+@@ -342,7 +342,7 @@ public static class CurrencyEffects
+         !item.Components.Contains("Armour") || !item.Components.Contains("Mods")
+             || (mods is null ? item.Corrupted : ItemModStats.IsLockedByCorruption(item, mods)) || item.Mirrored
+             || defences is not { HasVariableRange: true } ? null
+-            : item with { DefenceBaseRoll = (byte)random.Next(Item.MaximumDefenceBaseRoll + 1) };
++            : item with { DefenceBaseRoll = ItemCatalog.RollDefence(random) };
+ 
+     static int QualityGain(Item item, Random random)
+     {
+diff --git a/src/GameServer.Gateway/Item/ItemCatalog.cs b/src/GameServer.Gateway/Item/ItemCatalog.cs
+index 80716caeb..09a9396ea 100644
+--- a/src/GameServer.Gateway/Item/ItemCatalog.cs
++++ b/src/GameServer.Gateway/Item/ItemCatalog.cs
+@@ -1166,6 +1166,16 @@ public sealed class ItemCatalog
+         return result;
+     }
+ 
++    /// <summary>For mods: a new base defence roll, 0 to <see cref="Item.MaximumDefenceBaseRoll"/> (where in the base's
++    /// armour, evasion and energy shield ranges the item is), instead of the even roll: for every new armour item and a
++    /// Sacred Orb's reroll. The result is kept within 0..31. Null: the game's own roll.</summary>
++    public static Func<Random, int>? DefenceRollHook { get; set; }
++
++    /// <summary>A new base defence roll, through <see cref="DefenceRollHook"/> when a mod set one.</summary>
++    public static byte RollDefence(Random random) => DefenceRollHook is { } hook
++        ? (byte)Math.Clamp(hook(random), 0, Item.MaximumDefenceBaseRoll)
++        : (byte)random.Next(Item.MaximumDefenceBaseRoll + 1);
++
+     /// <summary>A new item: item level 1, normal, flasks full, implicits and an ordinary armour base roll. A cluster jewel
+     /// gets the enchantments it is nothing without: a theme, a passive count and its jewel sockets (ClusterJewels).
+     /// An explicit defence roll is used by save restoration and deterministic fixtures, without drawing a new roll.</summary>
+@@ -1175,7 +1185,7 @@ public sealed class ItemCatalog
+         random ??= Random.Shared;
+         return new(t.Hash, t.Components, t.VisualIdentity)
+         {
+-            DefenceBaseRoll = defenceBaseRoll ?? (t.Components.Contains("Armour") ? (byte)random.Next(Item.MaximumDefenceBaseRoll + 1) : (byte)0),
++            DefenceBaseRoll = defenceBaseRoll ?? (t.Components.Contains("Armour") ? RollDefence(random) : (byte)0),
+             Charges = t.MaxCharges,
+             Sockets = ResonatorSockets(t) > 0 ? ResonatorSocketList(t)
+                 : sockets ?? (t.Id == AbyssJewels.StygianVise ? [new(SocketColour.Abyss)] : t.HasOneSocket ? [new(SocketColour.White)] : []),
+diff --git a/src/GameServer.Gateway/Item/ItemRolls.cs b/src/GameServer.Gateway/Item/ItemRolls.cs
+index 942eee4bf..d97d12959 100644
+--- a/src/GameServer.Gateway/Item/ItemRolls.cs
++++ b/src/GameServer.Gateway/Item/ItemRolls.cs
+@@ -995,7 +995,7 @@ public sealed class ItemRolls
+     ItemMod Reroll(ItemMod m, Random rng, UniqueCatalog.StatRoll? own)
+     {
+         var mod = catalog.Mods.ByHash(m.Hash)!;
+-        return mod.Roll(m.Section, rng, own is null ? null : stat => own(mod, m.Section, stat));
++        return own is null ? mod.Roll(m.Section, rng) : UniqueCatalog.RollOwn(mod, m.Section, rng, stat => own(mod, m.Section, stat));
+     }
+ 
+     public Item? Scour(Item item)
+diff --git a/src/GameServer.Gateway/Item/UniqueCatalog.cs b/src/GameServer.Gateway/Item/UniqueCatalog.cs
+index fb6391235..c7141ef38 100644
+--- a/src/GameServer.Gateway/Item/UniqueCatalog.cs
++++ b/src/GameServer.Gateway/Item/UniqueCatalog.cs
+@@ -521,7 +521,28 @@ public sealed partial class UniqueCatalog
+     {
+         foreach (string id in ids)
+             if (items.Mods.ById(id) is { } mod)
+-                yield return mod.Roll(section, random, stat => RollOf(definition, mod, section, stat));
++                yield return RollOwn(mod, section, random, stat => RollOf(definition, mod, section, stat));
++    }
++
++    /// <summary>For mods: picks the value of one stat of a unique item's mod in its range instead of the even roll, when
++    /// a unique is made and when currency rerolls a unique's values (Divine Orb, Blessed Orb). Receives the mod, its
++    /// section, the stat's index, the range (Min at most Max) and the random; the result is kept within the range. A
++    /// stat with a single value is not asked. Null: the game's own roll.</summary>
++    public static Func<ModCatalog.Mod, ModSection, int, (int Min, int Max), Random, int>? ValueRollHook { get; set; }
++
++    /// <summary>A unique's mod with its values rolled in <paramref name="range"/> (the unique's own, else the mod's),
++    /// through <see cref="ValueRollHook"/> when a mod set one.</summary>
++    internal static ItemMod RollOwn(ModCatalog.Mod mod, ModSection section, Random random, Func<int, (int Min, int Max)?> range)
++    {
++        if (ValueRollHook is not { } hook) return mod.Roll(section, random, range);
++        var values = new int[mod.Stats.Count];
++        for (int i = 0; i < values.Length; i++)
++        {
++            var (a, b) = range(i) ?? mod.RangeAt(i);
++            int min = Math.Min(a, b), max = Math.Max(a, b);
++            values[i] = min == max ? min : Math.Clamp(hook(mod, section, i, (min, max), random), min, max);
++        }
++        return new(section, mod.Hash, values);
+     }
+ 
+     /// <summary>The definition's roll of one stat. A range for the mod in world.db's mod_stat_overrides comes first.</summary>

@@ -92,6 +92,15 @@
         "atlasTreeMultiplier": {"type": "number", "default": 2, "min": 0, "max": 100, "step": 0.01, "format": "multiplier", "label": "Atlas tree", "description": "How many times what the Atlas passive tree's small passives and notables give (2 doubles them, 1 leaves them as they are). Keystones are unchanged, and so are on/off effects such as \"Strongboxes are Corrupted\". Applies to the maps opened after it changes; restart the game for the tree's tooltips.", "when": {"enabled": true}}
       }
     },
+    "rollBias": {
+      "type": "group", "label": "Roll Bias",
+      "description": "Moves where values land in their ranges toward the best or worst end: the values of unique items' modifiers, and the base armour, evasion and energy shield of armour pieces. 0 is the game's even roll; 100 always rolls the best value. New items have it; an item's existing values stay as they are until rerolled.",
+      "settings": {
+        "enabled": {"type": "bool", "default": true, "label": "Enabled", "description": "Turns Roll Bias on or off."},
+        "uniqueModifiers": {"type": "integer", "default": 50, "min": -100, "max": 100, "unit": "%", "label": "Unique modifier values", "description": "Biases each value of a unique item's modifiers toward its best end (above 0) or its worst end (below 0), when a unique is made and when a Divine Orb or Blessed Orb rerolls one. On average a value lands this far along its range: 0 → 50% (the game), 25 → 57%, 50 → 67%, 75 → 80%, 90 → 91%, 100 → always the best value; -50 → 33%, -100 → always the worst. For a drawback (reduced movement speed, more damage taken) the best end is the smaller one.", "when": {"enabled": true}},
+        "baseDefences": {"type": "integer", "default": 50, "min": -100, "max": 100, "unit": "%", "label": "Base defences", "description": "Biases an armour piece's base armour, evasion and energy shield (its single roll within the base type's range) toward the top (above 0) or the bottom (below 0), for every new armour item, uniques included, and a Sacred Orb's reroll. On average: 0 → 50% of the range (the game), 50 → 67%, 75 → 80%, 100 → always the maximum; -100 → always the minimum.", "when": {"enabled": true}}
+      }
+    },
     "stashLimits": {
       "type": "group", "label": "Stash Limits",
       "description": "Raises the Gem and Flask tabs from 500 items to the most the game's grid allows, and stacks in the special tabs to 65,535.",

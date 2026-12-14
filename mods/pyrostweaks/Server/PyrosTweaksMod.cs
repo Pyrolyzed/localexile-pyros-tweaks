@@ -19,6 +19,7 @@ public sealed record PyrosTweaksSettings(
     Genesis327Settings GenesisTree,
     PackScalingSettings PackScaling,
     PassiveMultiplierSettings PassiveMultiplier,
+    RollBiasSettings RollBias,
     StashLimitsSettings StashLimits);
 
 /// <summary>A feature of the mod: started by <see cref="PyrosTweaksMod"/> while its group's "enabled" is on, disposed
@@ -45,6 +46,7 @@ public sealed class PyrosTweaksMod : IMod, IDisposable
         Start(mod, settings, "Gold Pickup Radius", settings.GoldPickup.Enabled, new GoldPickupRadiusTweak());
         Start(mod, settings, "Genesis Tree 3.27", settings.GenesisTree.Enabled, new Genesis327Tweak());
         Start(mod, settings, "Pack Scaling", settings.PackScaling.Enabled, new PackScalingTweak());
+        Start(mod, settings, "Roll Bias", settings.RollBias.Enabled, new RollBiasTweak());
         Start(mod, settings, "Stash Limits", settings.StashLimits.Enabled, new StashLimitsTweak());
         // Passive Multiplier also runs while off: it takes its masteries' tooltip table back out of the client.
         Start(mod, settings, "Passive Multiplier", true, new PassiveMultiplierTweak());

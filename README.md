@@ -14,6 +14,7 @@ Pyrolyzed's LocalExile tweaks in one mod. Each feature has its own section in Wa
 | Genesis Tree 3.27 | The Genesis Tree's 52 nerfed nodes at their 3.27 values, more points per sub-tree |
 | Pack Scaling | Pack count, pack size, magic and rare monsters: multipliers and flat amounts |
 | Passive Multiplier | Passive tree, Atlas tree, ascendancy, mastery and drawback multipliers, with matching tooltips |
+| Roll Bias | Unique modifier values and armour base defences biased toward their best (or worst) end; 100 always rolls the max |
 | Stash Limits | Gem and Flask tabs up to 255 rows, special tab stacks up to 65,535 |
 
 Server changes apply when a setting is saved (the mod reloads). Client changes (tooltips, unlocked tiers, the Foulborn
@@ -64,6 +65,7 @@ tagged `pyrostweaks-v<version>` with `out\pyrostweaks-<version>.zip` and its `.s
 | `gem-level-up-clicked-hook` | `GameEvents.GemLevelUpClicked` | Auto-Level Gems |
 | `genesis-tree-hooks` | `BreachGenesisTree.NodeStatsHook`, `PointsHook` | Genesis Tree |
 | `gold-auto-loot-radius-hook` | `GameHooks.GoldAutoLootRadius` | Gold Pickup Radius |
+| `item-roll-hooks` | `UniqueCatalog.ValueRollHook`, `ItemCatalog.DefenceRollHook` | Roll Bias |
 | `pack-scale-hooks` | `GameHooks.AreaPackScale`, `AreaPackDensity` (LocalExile#2264) | Pack Scaling |
 | `passive-multiplier-hooks` | `PassiveTree.StatsHook`, `MasteryStatsHook`, `AtlasPassives.StatsHook`, `ClusterJewelStats.AlsoGrantHook` | Passive Multiplier |
 | `passive-stat-caps` | `StatCaps.Hook` | Passive Multiplier |
