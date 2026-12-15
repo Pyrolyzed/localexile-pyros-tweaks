@@ -53,9 +53,10 @@ GambleCharacterLevel, Genesis327, PackScaling, PassiveMultiplier and StashLimits
    - Or build it yourself (`.\build.ps1`) and use Waypoint → Mods → **Install from folder** → `out\pyrostweaks`.
      Not `mods\pyrostweaks`: that's the source, and Waypoint refuses its `Client\` folder.
 
-3. Start the game twice. The first start builds the replaced client tables (cosmetic tiers, the Foulborn affinity,
-   the Genesis Tree's tooltips, the Phasing visual) from your own client into `Client\Mods\pyrostweaks\built\`; some show at once, the
-   rest from the second start. No game data is shipped.
+3. Start the game twice the first time. The first start builds the replaced client tables (cosmetic tiers, the
+   Foulborn affinity, the Genesis Tree's tooltips, the Phasing visual, the masteries' tooltips) from your own client into
+   `Client\Mods\.pyrostweaks\`; some show at once, the rest from the second start. That folder survives updating the
+   mod, so after an update everything shows at the first start. No game data is shipped.
 
 ## Releasing
 

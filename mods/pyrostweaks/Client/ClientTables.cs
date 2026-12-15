@@ -7,7 +7,7 @@ namespace PyrosTweaksClient;
 
 /// <summary>
 /// The replaced client tables (Cosmetic Tiers, Foulborn Affinity, Genesis Tree, Hide Phasing Visual), built when the game starts from the
-/// client's stock tables (<see cref="ClientTableBuilder"/>) into Client/Mods/pyrostweaks/built/, so the mod ships no game
+/// client's stock tables (<see cref="ClientTableBuilder"/>) into Client/Mods/.pyrostweaks/built/ (kept across reinstalls), so the mod ships no game
 /// data. The ones whose feature is on are copied into files/, which LECE serves from the client's first read; the server
 /// half keeps files/ in step with the settings before the client starts. A table that only now appears in files/ is also
 /// served at once as a virtual file, which reaches the tables the client reads after its mods load (the tree's, the stash

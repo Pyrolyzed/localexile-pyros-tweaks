@@ -2,7 +2,8 @@
 //
 // The client reads Data/PassiveSkillMasteryEffects.datc64 while it starts, before LECE loads client mods, so a virtual
 // file registered from the client half's Load comes too late. LECE serves every Client/Mods/<id>/files/ folder from the
-// first read on, so the scaled table is kept there: the client half saves the stock table beside it (stock/) and writes
+// first read on, so the scaled table is kept there: the client half saves the stock table (Client/Mods/.pyrostweaks/stock/,
+// which survives a reinstall of the mod) and writes
 // the scaled copy; the server half, which starts before the client, writes it again from that stock copy with the
 // current settings, so a changed setting reaches the tooltips at the next client start.
 using System.Buffers.Binary;
@@ -25,9 +26,10 @@ public static class MasteryTable
     /// <summary>The table's virtual path for a language ("" or "French/").</summary>
     public static string VirtualPath(string language) => "Data/" + language + TableName;
 
-    /// <summary>Where the client mod keeps the stock table of a language.</summary>
+    /// <summary>Where the client mod keeps the stock table of a language (outside its folder, which an install replaces:
+    /// PyrosTweaks.KeptDir).</summary>
     public static string StockPath(string clientModDir, string language) =>
-        Path.Combine(clientModDir, "stock", language.TrimEnd('/'), TableName);
+        Path.Combine(PyrosTweaksShared.PyrosTweaks.KeptDir(clientModDir), "stock", language.TrimEnd('/'), TableName);
 
     /// <summary>Where LECE serves the scaled table from at startup (its overlay paths are lower case).</summary>
     public static string OverlayPath(string clientModDir, string language) =>

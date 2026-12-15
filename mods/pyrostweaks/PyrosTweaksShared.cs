@@ -29,8 +29,15 @@ public static class PyrosTweaks
         (HidePhasingVisual, "Data/BuffVisuals.datc64"),
     ];
 
+    /// <summary>What the mod keeps from the client between starts (Client/Mods/.pyrostweaks): beside the client mod's
+    /// folder, not in it, because installing the mod with Waypoint replaces that folder whole. The server half copies the
+    /// kept tables into the fresh files/ before the client starts, so an update shows them at its first start. LECE does
+    /// not serve a folder whose name starts with a dot.</summary>
+    public static string KeptDir(string clientModDir) =>
+        Path.Combine(Path.GetDirectoryName(Path.GetFullPath(clientModDir).TrimEnd(Path.DirectorySeparatorChar))!, "." + ModId);
+
     /// <summary>Where the client half keeps the tables it builds (never game data in the mod's own files).</summary>
-    public static string BuiltDir(string clientModDir) => Path.Combine(clientModDir, "built");
+    public static string BuiltDir(string clientModDir) => Path.Combine(KeptDir(clientModDir), "built");
 
     /// <summary>Where LECE serves a table from (Client/Mods/pyrostweaks/files/, lower case as its overlay paths are).</summary>
     public static string OverlayPath(string clientModDir, string table) =>
