@@ -1,0 +1,138 @@
+diff --git a/Modules/Core/Game/Projectile/GatewayProjectileSkillProfiles.cs b/Modules/Core/Game/Projectile/GatewayProjectileSkillProfiles.cs
+index bddc6ac9c..7b821e352 100644
+--- a/Modules/Core/Game/Projectile/GatewayProjectileSkillProfiles.cs
++++ b/Modules/Core/Game/Projectile/GatewayProjectileSkillProfiles.cs
+@@ -389,9 +389,15 @@ public static class GatewayProjectileSkillProfiles
+                 : TornadoShotChildren(p, get, effect == "TornadoShot");
+         // The endpoint cluster uses the same already-resolved quantity as each contact cluster.
+         if (p.ContactArea is { RequiresEnemyHit: false } contact && !IsIceShot(effect)) p = p with { EndArea = contact };
+-        return ScaleAreas(p, effect, get, spell: !attack, isVariantOf);
++        p = ScaleAreas(p, effect, get, spell: !attack, isVariantOf);
++        return ResolvedHook is { } hook ? hook(effect, p, get) : p;
+     }
+ 
++    /// <summary>Changes a skill's finished projectile profile (<see cref="Resolve"/>): receives the GrantedEffects Id,
++    /// the profile and the skill's stats, and returns the profile to fire (its hit rules, end areas...). Null is the
++    /// game's.</summary>
++    public static Func<string, ProjectileProfile, Func<uint, int>, ProjectileProfile>? ResolvedHook { get; set; }
++
+     static ProjectileProfile SoulrendSpiral(ProjectileProfile profile, Func<uint, int> get)
+     {
+         int basis = get(Stat.BaseNumberOfProjectilesInSpiralNova);
+diff --git a/src/GameServer.Gateway/Item/UniqueCatalog.Rolls.cs b/src/GameServer.Gateway/Item/UniqueCatalog.Rolls.cs
+index 878a673f7..c1d4a9ec4 100644
+--- a/src/GameServer.Gateway/Item/UniqueCatalog.Rolls.cs
++++ b/src/GameServer.Gateway/Item/UniqueCatalog.Rolls.cs
+@@ -111,6 +111,11 @@ public sealed partial class UniqueCatalog
+         ["ChargeBonusMaximumPowerCharges"] = ["ChargeBonusMaximumPowerCharges"],
+     };
+ 
++    /// <summary>Changes the weight of an option of a unique's roll group (unique_item_roll_options: Voices' 1, 3, 5 or 7
++    /// passives): receives the unique's name, the option's mod Id and its weight, and returns the one to use (0 or less
++    /// leaves the option out). Null is the game's.</summary>
++    public static Func<string, string, int, int>? RollWeightHook { get; set; }
++
+     IEnumerable<RollPool> RollGroupPools(Definition definition)
+     {
+         bool repeats = definition.Name == "Precursor's Emblem";
+@@ -123,6 +128,7 @@ public sealed partial class UniqueCatalog
+             for (int i = 0; i < group.Options.Length; i++)
+             {
+                 int weight = group.Weights is { } weights && i < weights.Length ? weights[i] : 1;
++                if (RollWeightHook is { } hook) weight = hook(definition.Name, group.Options[i], weight);
+                 if (weight <= 0) continue;
+                 if (items.Mods.ById(group.Options[i]) is { } mod)
+                     options.Add(new RollOption(mod, weight) { Excludes = repeats ? PrecursorExclusions.GetValueOrDefault(mod.Id, []) : [] });
+diff --git a/src/GameServer.Gateway/Monster/MonsterElementalAilments.cs b/src/GameServer.Gateway/Monster/MonsterElementalAilments.cs
+index 777139848..b1072c254 100644
+--- a/src/GameServer.Gateway/Monster/MonsterElementalAilments.cs
++++ b/src/GameServer.Gateway/Monster/MonsterElementalAilments.cs
+@@ -502,8 +502,14 @@ public sealed class MonsterElementalAilments
+     /// <summary>This monster's own chills, freezes and shocks that spread, alive or a corpse. Each is an aura of its own
+     /// radius (wiki Elemental proliferation), so a weaker one with a wider radius still reaches the enemies beyond a
+     /// stronger one's.</summary>
+-    public IEnumerable<Effect> Spreading(double now) => effects.Count == 0 ? [] : effects
+-        .Where(e => e.Spread > 0 && e.From <= now && !Expired(e, now));
++    public IEnumerable<Effect> Spreading(double now) =>
++        (effects.Count == 0 ? [] : effects.Where(e => e.Spread > 0 && e.From <= now && !Expired(e, now)))
++        .Concat(!ProliferatedCopiesSpread || spread.Count == 0 ? []
++            : spread.Values.Where(e => e.Spread > 0 && e.From <= now && !Expired(e, now)).ToList());
++
++    /// <summary>When true, a proliferated chill, freeze or shock keeps its source's radius and spreads on in turn (enemy 1
++    /// to 2, then 2 to 3...); it still ends when the first one does. False is the game's: a copy does not spread again.</summary>
++    public static bool ProliferatedCopiesSpread { get; set; }
+ 
+     /// <summary>Proliferation (wiki Elemental proliferation): the strongest spreading ailment of a kind whose radius
+     /// reaches this monster affects it at the same effect until that one ends, like an aura; the copy does not spread
+@@ -514,7 +520,7 @@ public sealed class MonsterElementalAilments
+     public void Proliferated(Kind kind, Effect? source, Func<uint, int> target, Effect? coldTaken)
+     {
+         bool applies = source is not null && !Immune(kind, target);
+-        if (applies) spread[kind] = source! with { Spread = 0, OnKill = false, ShockStackLimit = 0 };
++        if (applies) spread[kind] = source! with { Spread = ProliferatedCopiesSpread ? source.Spread : 0, OnKill = false, ShockStackLimit = 0 };
+         else spread.Remove(kind);
+         if (kind == Kind.Chill) coldTakenSpread = applies ? coldTaken : null;
+     }
+diff --git a/src/GameServer.Gateway/Monster/MonsterIgnites.cs b/src/GameServer.Gateway/Monster/MonsterIgnites.cs
+index 25f5b725d..624cea93c 100644
+--- a/src/GameServer.Gateway/Monster/MonsterIgnites.cs
++++ b/src/GameServer.Gateway/Monster/MonsterIgnites.cs
+@@ -958,7 +958,11 @@ public sealed class MonsterIgnites
+     }
+ 
+     static bool CanSpread(Ignite ignite, double now) =>
+-        ignite.Spread > 0 && !ignite.Proliferated && ignite.From <= now && now < ignite.Until;
++        ignite.Spread > 0 && (!ignite.Proliferated || ProliferatedCopiesSpread) && ignite.From <= now && now < ignite.Until;
++
++    /// <summary>When true, a proliferated copy keeps its source's radius and spreads on in turn (enemy 1 to 2, then 2 to
++    /// 3...); it still ends when the first ignite does. False is the game's: a copy does not spread again.</summary>
++    public static bool ProliferatedCopiesSpread { get; set; }
+ 
+     public IEnumerable<(double DamagePerSecond, double Until, int Radius, KillLootSupport Loot)> LootSpreads(double now) =>
+         SpreadingIgnites(now).Select(i => (i.DamagePerSecond, i.Until, i.Radius, i.Loot));
+@@ -966,7 +970,7 @@ public sealed class MonsterIgnites
+     public IEnumerable<SpreadingIgnite> SpreadingIgnites(double now)
+     {
+         foreach (var i in active.Count > 0 ? active : corpse)
+-            if (i.Spread > 0 && !i.Proliferated && i.From <= now && now < i.Until)
++            if (CanSpread(i, now))
+                 yield return new(i.DamagePerSecond, i.Until, i.Spread, i.Loot, i.DamageTakenPct, i.SpreadOwner)
+                 { Malediction = i.Malediction, TakenAsChaos = i.TakenAsChaos, PreventsWitherExpiry = i.PreventsWitherExpiry };
+     }
+@@ -998,8 +1002,8 @@ public sealed class MonsterIgnites
+         }
+         if (source is not { } s || !(s.DamagePerSecond > 0) || !(s.Until > now)) return false;
+         if (active.Count == 0) { last = now; carry = 0; chaosCarry = 0; }
+-        active.Add(new(now, s.Until, s.DamagePerSecond, Proliferated: true, Id: ++nextId, Loot: s.Loot,
+-            DamageTakenPct: s.DamageTakenPct, SpreadOwner: s.Owner)
++        active.Add(new(now, s.Until, s.DamagePerSecond, Spread: ProliferatedCopiesSpread ? s.Radius : 0, Proliferated: true,
++            Id: ++nextId, Loot: s.Loot, DamageTakenPct: s.DamageTakenPct, SpreadOwner: s.Owner)
+             { Malediction = s.Malediction, PhysicalConversion = physicalConversion, TakenAsChaos = s.TakenAsChaos,
+                 PreventsWitherExpiry = s.PreventsWitherExpiry });
+         hasTakenAsChaos |= s.TakenAsChaos;
+diff --git a/src/GameServer.Gateway/Skill/SkillCatalog.cs b/src/GameServer.Gateway/Skill/SkillCatalog.cs
+index 18a8cf253..ea7255db3 100644
+--- a/src/GameServer.Gateway/Skill/SkillCatalog.cs
++++ b/src/GameServer.Gateway/Skill/SkillCatalog.cs
+@@ -706,9 +706,18 @@ public sealed class SkillCatalog
+         _tables is { } t && effectRow >= 0 && effectRow < t.Effects.Count ? t.Effects[effectRow].CastTime : 0;
+ 
+     /// <summary>A GrantedEffects row's cooldown at a level in ms (GEPL Cooldown: Haste 1200, Righteous Fire 300), 0 when
+-    /// it has none.</summary>
+-    public int CooldownMs(int effectRow, int level) =>
+-        _tables is { } t && PickLevel(t.PerLevel, effectRow, level) is int gepl and >= 0 ? t.Cooldowns[gepl].Ms : 0;
++    /// it has none. <see cref="CooldownHook"/> may change a cooldown it has.</summary>
++    public int CooldownMs(int effectRow, int level)
++    {
++        int ms = _tables is { } t && PickLevel(t.PerLevel, effectRow, level) is int gepl and >= 0 ? t.Cooldowns[gepl].Ms : 0;
++        return ms > 0 && CooldownHook is { } hook && EffectId(effectRow) is { } id ? Math.Max(1, hook(id, level, ms)) : ms;
++    }
++
++    /// <summary>Changes the cooldown <see cref="CooldownMs"/> gives a GrantedEffects row that has one: receives the row's
++    /// Id, the level and the cooldown in ms, and returns the one to use (at least 1, so a row with a cooldown keeps
++    /// one). The trigger supports' cooldowns (Cast On Critical Strike's 150 ms, a unique's socketed-spell trigger) are
++    /// read here. Null is the game's.</summary>
++    public static Func<string, int, int, int>? CooldownHook { get; set; }
+ 
+     public int CooldownUses(int effectRow, int level) =>
+         _tables is { } t && PickLevel(t.PerLevel, effectRow, level) is int row and >= 0 ? t.Cooldowns[row].Uses : 0;

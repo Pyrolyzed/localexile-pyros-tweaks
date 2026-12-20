@@ -14,13 +14,17 @@ public sealed class Genesis327Tweak : ITweak
     Func<BreachGenesisTree.TreeNode, IReadOnlyList<(uint StatKey, int Value)>?>? _stats;
     Func<int, int, int, (int Earned, int Cap)>? _points;
 
+    /// <summary>The 3.27 stats of a node, or null where the feature leaves it alone.</summary>
+    public static IReadOnlyList<(uint StatKey, int Value)>? Reverted(Genesis327Settings s, string node) =>
+        s.Enabled && s.RevertNodes && Genesis327Values.Nodes.TryGetValue(node, out var stats) ? stats : null;
+
     public void Load(IModContext mod, PyrosTweaksSettings settings)
     {
         var s = settings.GenesisTree;
         int[] wanted = [s.EquipmentPoints, s.CurrencyPoints, s.UniquePoints, s.MiscPoints];
 
         if (s.RevertNodes)
-            BreachGenesisTree.NodeStatsHook = _stats = node => Genesis327Values.Nodes.TryGetValue(node.Id, out var stats) ? stats : null;
+            BreachGenesisTree.NodeStatsHook = _stats = node => Reverted(s, node.Id);
 
         // The points each source earns, scaled so that every source together earns the setting: the extra (or missing)
         // points come in step with the sub-tree's own progress.

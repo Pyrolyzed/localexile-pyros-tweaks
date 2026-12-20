@@ -20,7 +20,7 @@ public sealed class AutoLevelGemsTweak : ITweak
     sealed class State
     {
         public readonly Lock Gate = new();
-        public long ShiftClickAt = long.MinValue;
+        public long? ShiftClickAt;         // null: no Shift+click is waiting for its gem click
         public HashSet<Mark>? Marks;      // null until read from the character's saved data
         public double SinceCheck;
     }
@@ -94,8 +94,8 @@ public sealed class AutoLevelGemsTweak : ITweak
         bool shift;
         lock (state.Gate)
         {
-            shift = Environment.TickCount64 - state.ShiftClickAt <= ShiftWindowMs;
-            state.ShiftClickAt = long.MinValue;  // one Shift+click marks one gem
+            shift = state.ShiftClickAt is { } at && Environment.TickCount64 - at <= ShiftWindowMs;
+            state.ShiftClickAt = null;  // one Shift+click marks one gem
         }
         if (!shift) return;
 

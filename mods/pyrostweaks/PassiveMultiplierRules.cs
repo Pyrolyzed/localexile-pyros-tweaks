@@ -6,7 +6,8 @@ public static class PassiveMultiplierRules
 {
     /// <summary>The settings' keys in the passiveMultiplier group of settings.json and data/mods/pyrostweaks.json.</summary>
     public const string PassiveTreeKey = "passiveTreeMultiplier", AtlasTreeKey = "atlasTreeMultiplier",
-        AscendancyKey = "ascendancyMultiplier", DownsideKey = "downsideMultiplier", MasteryKey = "masteryMultiplier";
+        AscendancyKey = "ascendancyMultiplier", DownsideKey = "downsideMultiplier", MasteryKey = "masteryMultiplier",
+        GenesisTreeKey = "genesisTreeMultiplier";
 
     /// <summary>The ascendancy and mastery settings' default: unchanged.</summary>
     public const double DefaultAscendancyMultiplier = 1, DefaultMasteryMultiplier = 1;
@@ -93,6 +94,19 @@ public static class PassiveMultiplierRules
         ["full_life_threshold_%_override"] = (100, false),
     };
 
+    /// <summary>Stats that count what one step costs or how long a wait is, so a stronger node has a smaller value: Escape
+    /// Artist's "+1 to maximum Energy Shield per 8 Evasion Rating" and Liege of the Primordial's "Resummoned 4 seconds after
+    /// being Killed". They are divided by the multiplier.</summary>
+    static readonly HashSet<string> Steps = new(StringComparer.Ordinal)
+    {
+        "maximum_energy_shield_+_per_X_body_armour_evasion_rating", "revive_golems_if_killed_by_enemies_ms",
+    };
+
+    /// <summary>A Genesis Tree node's value. A "reduced chance" node is taken for its reduction, so every value takes the one
+    /// multiplier, and a reduction stops at 100%, where the chance is gone.</summary>
+    public static int ScaleGenesis(int value, decimal multiplier) =>
+        value < 0 ? Math.Max(-100, Scale(value, multiplier)) : Scale(value, multiplier);
+
     /// <summary>A node or mastery effect stat's value: a drawback times <paramref name="downside"/>, anything else times
     /// <paramref name="multiplier"/>; for a threshold (<see cref="Thresholds"/>), its difference from the game's value.</summary>
     public static int Scale(string statId, int value, decimal multiplier, decimal downside)
@@ -103,6 +117,8 @@ public static class PassiveMultiplierRules
             bool better = threshold.HigherIsBetter ? delta > 0 : delta < 0;
             return Math.Clamp(threshold.Default + Scale(delta, better ? multiplier : downside), 0, 100);
         }
+        if (value > 0 && Steps.Contains(statId))
+            return multiplier > 0 ? (int)Math.Clamp(Math.Round(value / multiplier), 1, int.MaxValue) : 0;
         return Scale(value, IsDownside(statId, value) ? downside : multiplier);
     }
 

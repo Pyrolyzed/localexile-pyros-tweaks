@@ -24,19 +24,29 @@ public static class PassiveTableScaler
     // Stats columns.
     const int SId = 0, SSemantics = 11, SIsScalable = 72;
 
-    public sealed record Result(byte[] Table, int CharacterNodes, int AtlasNodes, int Values);
+    public sealed record Result(byte[] Table, int CharacterNodes, int AtlasNodes, int GenesisNodes, int Values);
 
-    public static Result Scale(byte[] passiveSkills, byte[] stats, decimal passiveTree, decimal atlasTree, decimal ascendancyNodes = 1, decimal downside = 1)
+    public static Result Scale(byte[] passiveSkills, byte[] stats, decimal passiveTree, decimal atlasTree, decimal ascendancyNodes = 1, decimal downside = 1,
+        decimal genesisTree = 1)
     {
         var p = Dat.Parse(passiveSkills, PassiveRow, "PassiveSkills");
         var (statIds, scalable) = ReadStats(stats);
 
         var table = (byte[])passiveSkills.Clone();
-        int characterNodes = 0, atlasNodes = 0, values = 0;
+        int characterNodes = 0, atlasNodes = 0, genesisNodes = 0, values = 0;
         for (int r = 0; r < p.Rows; r++)
         {
             string id = p.String(r, PId);
             bool keystone = p.Bool(r, PIsKeystone);
+            if (!p.IsNull(r, PBrequelSubTree))
+            {
+                if (genesisTree == 1) continue;
+                int scaled = ScaleVector(p, table, r, PStats, ValueColumns, scalable,
+                    (_, value) => PassiveMultiplierRules.ScaleGenesis(value, genesisTree));
+                if (scaled > 0) genesisNodes++;
+                values += scaled;
+                continue;
+            }
             decimal multiplier;
             bool atlas = id.StartsWith("atlas_", StringComparison.Ordinal);
             if (atlas)
@@ -48,11 +58,10 @@ public static class PassiveTableScaler
             {
                 // Descendancy: as the server reads it, a key above row 0 (PassiveTree.LoadNodes).
                 bool ascendancy = !p.IsNull(r, PAscendancy) || (!p.IsNull(r, PDescendancy) && p.U64(r, PDescendancy) > 0);
-                if (ascendancy && p.IsNull(r, PBrequelSubTree)) multiplier = ascendancyNodes;
+                if (ascendancy) multiplier = ascendancyNodes;
                 else
                 {
-                    if (!p.IsNull(r, PBrequelSubTree)
-                        || !PassiveMultiplierRules.IsCharacterNode(id, keystone, ascendancy, !p.IsNull(r, PMastery),
+                    if (!PassiveMultiplierRules.IsCharacterNode(id, keystone, ascendancy, !p.IsNull(r, PMastery),
                             p.Bool(r, PIsJewelSocket), p.U64(r, PCharacters) > 0, p.Bool(r, PIsProxy))) continue;
                     multiplier = passiveTree;
                 }
@@ -61,13 +70,14 @@ public static class PassiveTableScaler
             decimal drawbacks = atlas ? multiplier : downside;
             if (multiplier == 1 && drawbacks == 1) continue;
 
-            int changed = ScaleVector(p, table, r, PStats, ValueColumns, scalable, statIds, multiplier, drawbacks);
-            if (p.Bool(r, PHasHardmode)) changed += ScaleVector(p, table, r, PStatsHardmode, HardmodeColumns, scalable, statIds, multiplier, drawbacks);
+            int Scaled(long stat, int value) => PassiveMultiplierRules.Scale(statIds[stat], value, multiplier, drawbacks);
+            int changed = ScaleVector(p, table, r, PStats, ValueColumns, scalable, Scaled);
+            if (p.Bool(r, PHasHardmode)) changed += ScaleVector(p, table, r, PStatsHardmode, HardmodeColumns, scalable, Scaled);
             if (changed == 0) continue;
             values += changed;
             if (atlas) atlasNodes++; else characterNodes++;
         }
-        return new(table, characterNodes, atlasNodes, values);
+        return new(table, characterNodes, atlasNodes, genesisNodes, values);
     }
 
     /// <summary>Each Stats row's id, and whether the mod multiplies it (IsScalable and not an on/off flag; the flag
@@ -87,8 +97,8 @@ public static class PassiveTableScaler
     }
 
     /// <summary>Multiplies the values of one stat vector (Stats or StatsHardmode) of a row, in <paramref name="table"/>.</summary>
-    static int ScaleVector(Dat p, byte[] table, int row, int statsColumn, int[] valueColumns, bool[] scalable, string[] statIds,
-        decimal multiplier, decimal downside)
+    static int ScaleVector(Dat p, byte[] table, int row, int statsColumn, int[] valueColumns, bool[] scalable,
+        Func<long, int, int> scale)
     {
         int count = (int)p.U64(row, statsColumn), offset = (int)p.U64(row, statsColumn + 8), changed = 0;
         for (int i = 0; i < count && i < valueColumns.Length; i++)
@@ -97,7 +107,7 @@ public static class PassiveTableScaler
             if (stat < 0 || stat >= scalable.Length || !scalable[stat]) continue;
             int at = p.FixedOffset(row, valueColumns[i]);
             int value = BinaryPrimitives.ReadInt32LittleEndian(table.AsSpan(at));
-            int scaled = PassiveMultiplierRules.Scale(statIds[stat], value, multiplier, downside);
+            int scaled = scale(stat, value);
             if (scaled == value) continue;
             BinaryPrimitives.WriteInt32LittleEndian(table.AsSpan(at), scaled);
             changed++;

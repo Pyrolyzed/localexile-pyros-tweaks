@@ -11,19 +11,31 @@ public sealed record Toggle(bool Enabled = false);
 
 public sealed record PyrosTweaksSettings(
     Toggle AutoLevelGems,
+    ChainProliferationSettings ChainProliferation,
     Toggle CosmeticTiers,
     ExperienceMultiplierSettings Experience,
+    FireballReturnExplosionSettings FireballReturnExplosion,
     Toggle FoulbornAffinity,
     Toggle GambleCharacterLevel,
     GoldPickupSettings GoldPickup,
     Genesis327Settings GenesisTree,
     Toggle HidePhasingVisual,
     Toggle IgnoreAttributeRequirements,
+    Toggle IgnoreLevelRequirements,
+    ItemQuantityRaritySettings ItemQuantityRarity,
+    LeagueLevelGateSettings LeagueLevelGate,
+    MapRevealSettings MapReveal,
+    MoreLootSettings MoreLoot,
     PackScalingSettings PackScaling,
     PassiveMultiplierSettings PassiveMultiplier,
+    RarityTiersSettings RarityTiers,
+    RestoredNerfsSettings RestoredNerfs,
     RetaliationCooldownSettings RetaliationCooldown,
     RollBiasSettings RollBias,
-    StashLimitsSettings StashLimits);
+    ShotgunningSettings Shotgunning,
+    StashLimitsSettings StashLimits,
+    TriggerCooldownsSettings TriggerCooldowns,
+    VoicesPassivesSettings VoicesPassives);
 
 /// <summary>A feature of the mod: started by <see cref="PyrosTweaksMod"/> while its group's "enabled" is on, disposed
 /// when the mod unloads (a reload, a settings change, /mod_disable). GameEvents subscriptions under the mod's id are
@@ -42,18 +54,30 @@ public sealed class PyrosTweaksMod : IMod, IDisposable
         var settings = mod.Settings<PyrosTweaksSettings>();
 
         Start(mod, settings, "Auto-Level Gems", settings.AutoLevelGems.Enabled, new AutoLevelGemsTweak());
+        Start(mod, settings, "Chain Proliferation", settings.ChainProliferation.Enabled, new ChainProliferationTweak());
         Start(mod, settings, "Cosmetic Tiers", settings.CosmeticTiers.Enabled, new CosmeticTiersTweak());
         Start(mod, settings, "Experience Multiplier", settings.Experience.Enabled, new ExperienceMultiplierTweak());
+        Start(mod, settings, "Fireball Return Explosion", settings.FireballReturnExplosion.Enabled, new FireballReturnExplosionTweak());
         Start(mod, settings, "Foulborn Affinity", settings.FoulbornAffinity.Enabled, new FoulbornAffinityTweak());
         Start(mod, settings, "Gamble Prices by Character Level", settings.GambleCharacterLevel.Enabled, new GambleCharacterLevelTweak());
         Start(mod, settings, "Gold Pickup Radius", settings.GoldPickup.Enabled, new GoldPickupRadiusTweak());
         Start(mod, settings, "Genesis Tree 3.27", settings.GenesisTree.Enabled, new Genesis327Tweak());
         Start(mod, settings, "Ignore Attribute Requirements", settings.IgnoreAttributeRequirements.Enabled, new IgnoreAttributeRequirementsTweak());
+        Start(mod, settings, "Ignore Level Requirements", settings.IgnoreLevelRequirements.Enabled, new IgnoreLevelRequirementsTweak());
+        Start(mod, settings, "Item Quantity and Rarity", settings.ItemQuantityRarity.Enabled, new ItemQuantityRarityTweak());
+        Start(mod, settings, "League Level Gate", settings.LeagueLevelGate.Enabled, new LeagueLevelGateTweak());
+        Start(mod, settings, "Map Reveal Radius", settings.MapReveal.Enabled, new MapRevealTweak());
+        Start(mod, settings, "More Loot", settings.MoreLoot.Enabled, new MoreLootTweak());
         Start(mod, settings, "Pack Scaling", settings.PackScaling.Enabled, new PackScalingTweak());
+        Start(mod, settings, "3.30 Rarity", settings.RarityTiers.Enabled, new RarityTiersTweak());
+        Start(mod, settings, "Restored Nerfs", settings.RestoredNerfs.Enabled, new RestoredNerfsTweak());
         Start(mod, settings, "Retaliation Cooldown", settings.RetaliationCooldown.Enabled, new RetaliationCooldownTweak());
         Start(mod, settings, "Roll Bias", settings.RollBias.Enabled, new RollBiasTweak());
+        Start(mod, settings, "Shotgunning", settings.Shotgunning.Enabled, new ShotgunningTweak());
         Start(mod, settings, "Stash Limits", settings.StashLimits.Enabled, new StashLimitsTweak());
-        // Passive Multiplier also runs while off: it takes its masteries' tooltip table back out of the client.
+        Start(mod, settings, "Trigger Cooldowns", settings.TriggerCooldowns.Enabled, new TriggerCooldownsTweak());
+        Start(mod, settings, "Voices Passives", settings.VoicesPassives.Enabled, new VoicesPassivesTweak());
+        // Passive Multiplier comes last: it multiplies what Genesis Tree and Restored Nerfs give their nodes. It also runs while off: it takes its masteries' tooltip table back out of the client.
         Start(mod, settings, "Passive Multiplier", true, new PassiveMultiplierTweak());
 
         SyncClientTables(mod, settings);
@@ -98,9 +122,12 @@ public sealed class PyrosTweaksMod : IMod, IDisposable
                 PyrosTweaks.FoulbornAffinity => s.FoulbornAffinity.Enabled,
                 PyrosTweaks.GenesisTree => s.GenesisTree.Enabled && s.GenesisTree.RevertNodes,
                 PyrosTweaks.HidePhasingVisual => s.HidePhasingVisual.Enabled,
+                PyrosTweaks.RestoredNerfs => s.RestoredNerfs.Enabled && s.RestoredNerfs.SentinelOfRadiance,
                 _ => false,
             };
-            foreach (string line in PyrosTweaks.SyncClientTables(PyrosTweaks.BuiltDir(clientMod), clientMod, Wanted))
+            // The same files the client half reads its settings from, so both see the same passive fingerprint.
+            string fingerprint = PyrosTweaksSettingsFile.Read(root).PassiveFingerprint();
+            foreach (string line in PyrosTweaks.SyncClientTables(PyrosTweaks.BuiltDir(clientMod), clientMod, Wanted, fingerprint))
                 mod.Log($"Client tables: {line}.");
         }
         catch (Exception ex)

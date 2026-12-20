@@ -8,19 +8,22 @@
 // scalable (Stats.dat IsScalable, the ones "increased effect" scales) and that are not on/off flags are multiplied, so
 // "Cannot be Frozen" stays as it is. The client half (Client/) puts the same values in the tree's tooltips.
 using GameServer.Core;
+using GameServer.Modules.Breach;
 using PassiveMultiplierShared;
 
 public sealed record PassiveMultiplierSettings(bool Enabled = false, double PassiveTreeMultiplier = PassiveMultiplierRules.DefaultMultiplier,
     double AtlasTreeMultiplier = PassiveMultiplierRules.DefaultMultiplier,
     double AscendancyMultiplier = PassiveMultiplierRules.DefaultAscendancyMultiplier,
     double DownsideMultiplier = PassiveMultiplierRules.DefaultDownsideMultiplier,
-    double MasteryMultiplier = PassiveMultiplierRules.DefaultMasteryMultiplier);
+    double MasteryMultiplier = PassiveMultiplierRules.DefaultMasteryMultiplier,
+    double GenesisTreeMultiplier = PassiveMultiplierRules.DefaultMultiplier);
 
 public sealed class PassiveMultiplierTweak : ITweak
 {
     Func<PassiveTree.Node, IReadOnlyList<(uint Key, int Value)>, IReadOnlyList<(uint Key, int Value)>?>? _passive;
     Func<PassiveTree.MasteryEffect, IReadOnlyList<(uint Key, int Value)>, IReadOnlyList<(uint Key, int Value)>?>? _mastery;
     Func<AtlasPassives.Node, IReadOnlyList<(uint Key, int Value)>, IReadOnlyList<(uint Key, int Value)>?>? _atlas;
+    Func<BreachGenesisTree.TreeNode, IReadOnlyList<(uint StatKey, int Value)>?>? _genesis;
     Func<uint, int, int>? _alsoGrant;
     Func<string, int, int>? _caps;
     IDisposable? _statsRevision;
@@ -40,9 +43,11 @@ public sealed class PassiveMultiplierTweak : ITweak
         decimal ascendancy = PassiveMultiplierRules.Multiplier(settings.AscendancyMultiplier);
         decimal downside = PassiveMultiplierRules.Multiplier(settings.DownsideMultiplier);
         decimal mastery = PassiveMultiplierRules.Multiplier(settings.MasteryMultiplier);
+        decimal genesisTree = PassiveMultiplierRules.Multiplier(settings.GenesisTreeMultiplier);
         var scalable = ScalableStats();
         var statIds = StatIds();
         var genesis = GenesisTreeIds();
+        var restored = RestoredNerfsTweak.Nodes(all.RestoredNerfs);
 
         IReadOnlyList<(uint Key, int Value)>? Scaled(IReadOnlyList<(uint Key, int Value)> stats, decimal multiplier)
         {
@@ -63,9 +68,16 @@ public sealed class PassiveMultiplierTweak : ITweak
         if (passive != 1 || ascendancy != 1 || downside != 1)
             PassiveTree.StatsHook = _passive = (node, stats) =>
                 genesis.Contains(node.Id) ? null
+                // A node Restored Nerfs changes: its restored stats, multiplied.
+                : RestoredNerfsTweak.Restored(restored, node, stats) is { } before ? ScaledNode(before, ascendancy) ?? before
                 : node.IsAscendancy ? ScaledNode(stats, ascendancy)
                 : PassiveMultiplierRules.IsCharacterNode(node.Id, node.IsKeystone, node.IsAscendancy,
                     node.IsMastery, node.IsJewelSocket, node.IsStart, node.IsProxy) ? ScaledNode(stats, passive) : null;
+        // The Genesis Tree's nodes when a Wombgift grows, from their 3.27 values while Genesis Tree 3.27 restores those.
+        if (genesisTree != 1)
+            BreachGenesisTree.NodeStatsHook = _genesis = node =>
+                [.. (Genesis327Tweak.Reverted(all.GenesisTree, node.Id) ?? node.Stats).Select(s =>
+                    scalable.Contains(s.StatKey) ? (s.StatKey, PassiveMultiplierRules.ScaleGenesis(s.Value, genesisTree)) : s)];
         // A selected mastery effect: its own multiplier, its drawbacks (Two Hand Mastery's 10% reduced Attack Speed) the
         // downside multiplier, as a node's.
         if (mastery != 1 || downside != 1)
@@ -86,7 +98,7 @@ public sealed class PassiveMultiplierTweak : ITweak
         // (with nothing to add) is what makes a changed multiplier reach every character's next stat build.
         _statsRevision = GameEvents.GrantedPassives.Add(mod.Manifest.Id, static (_, _, _) => { });
 
-        mod.Log($"Passive Multiplier: passive tree x{passive}, ascendancies x{ascendancy}, masteries x{mastery}, downsides x{downside}, Atlas tree x{atlas} ({scalable.Count} scalable stats). " +
+        mod.Log($"Passive Multiplier: passive tree x{passive}, ascendancies x{ascendancy}, masteries x{mastery}, downsides x{downside}, Atlas tree x{atlas}, Genesis Tree x{genesisTree} ({scalable.Count} scalable stats). " +
             "Re-enter an area for the character's stats; the tree's tooltips change when the game is restarted.");
     }
 
@@ -162,6 +174,7 @@ public sealed class PassiveMultiplierTweak : ITweak
         if (_passive is not null && PassiveTree.StatsHook == _passive) PassiveTree.StatsHook = null;
         if (_mastery is not null && PassiveTree.MasteryStatsHook == _mastery) PassiveTree.MasteryStatsHook = null;
         if (_atlas is not null && AtlasPassives.StatsHook == _atlas) AtlasPassives.StatsHook = null;
+        if (_genesis is not null && BreachGenesisTree.NodeStatsHook == _genesis) BreachGenesisTree.NodeStatsHook = null;
         if (_alsoGrant is not null && ClusterJewelStats.AlsoGrantHook == _alsoGrant) ClusterJewelStats.AlsoGrantHook = null;
         if (_caps is not null && StatCaps.Hook == _caps) StatCaps.Hook = null;
         _statsRevision?.Dispose();

@@ -1,4 +1,3 @@
-using System.Text.Json.Nodes;
 using LocalExile.Client.Sdk;
 using LocalExile.Client.Sdk.Engine;
 using PyrosTweaksShared;
@@ -6,7 +5,7 @@ using PyrosTweaksShared;
 namespace PyrosTweaksClient;
 
 /// <summary>
-/// The replaced client tables (Cosmetic Tiers, Foulborn Affinity, Genesis Tree, Hide Phasing Visual), built when the game starts from the
+/// The replaced client tables (Cosmetic Tiers, Foulborn Affinity, Genesis Tree, Hide Phasing Visual, Restored Nerfs' Sentinel), built when the game starts from the
 /// client's stock tables (<see cref="ClientTableBuilder"/>) into Client/Mods/.pyrostweaks/built/ (kept across reinstalls), so the mod ships no game
 /// data. The ones whose feature is on are copied into files/, which LECE serves from the client's first read; the server
 /// half keeps files/ in step with the settings before the client starts. A table that only now appears in files/ is also
@@ -27,6 +26,8 @@ public static class ClientTables
 
         foreach (var (feature, table) in PyrosTweaks.ClientTables)
         {
+            // 20 MB for one skill's two values: only made while it is wanted.
+            if (feature == PyrosTweaks.RestoredNerfs && !settings.On(feature, RestoredNerfsRules.SentinelKey)) continue;
             try
             {
                 byte[]? bytes = Build(files, clientMod, feature, table);
@@ -44,19 +45,29 @@ public static class ClientTables
             }
         }
 
-        bool Wanted(string feature) => settings.Enabled(feature)
-            && (feature != PyrosTweaks.GenesisTree || settings.Value(PyrosTweaks.GenesisTree, "revertNodes") is JsonValue v && v.TryGetValue(out bool revert) && revert);
+        bool Wanted(string feature) => feature switch
+        {
+            PyrosTweaks.GenesisTree => settings.On(feature, "revertNodes"),
+            PyrosTweaks.RestoredNerfs => settings.On(feature, RestoredNerfsRules.SentinelKey),
+            _ => settings.Enabled(feature),
+        };
         byte[]? passiveSkills = null;
         try
         {
-            foreach (string line in PyrosTweaks.SyncClientTables(built, clientMod, Wanted)) log.Info($"Pyro's Tweaks: {line}.");
+            foreach (string line in PyrosTweaks.SyncClientTables(built, clientMod, Wanted, settings.PassiveFingerprint())) log.Info($"Pyro's Tweaks: {line}.");
             foreach (var (feature, table) in PyrosTweaks.ClientTables)
             {
+                // PassiveSkills goes to Passive Multiplier, which serves its own copy of it (the caller serves it otherwise).
+                // Genesis Tree's own table, not what files/ holds: that may be Passive Multiplier's finished copy.
+                if (table == GenesisTable)
+                {
+                    string genesis = Path.Combine(built, table.Replace('/', Path.DirectorySeparatorChar));
+                    if (Wanted(feature) && File.Exists(genesis)) passiveSkills = File.ReadAllBytes(genesis);
+                    continue;
+                }
                 string overlay = PyrosTweaks.OverlayPath(clientMod, table);
                 if (!Wanted(feature) || !File.Exists(overlay)) continue;
                 byte[] bytes = File.ReadAllBytes(overlay);
-                // PassiveSkills goes to Passive Multiplier, which serves its own copy of it (the caller serves it otherwise).
-                if (table == GenesisTable) { passiveSkills = bytes; continue; }
                 // Already what the client reads: nothing to do. Otherwise serve it now too.
                 if (files.ReadAllBytes(table) is { } current && current.AsSpan().SequenceEqual(bytes)) continue;
                 files.RegisterVirtualFile(table, bytes);
@@ -81,6 +92,11 @@ public static class ClientTables
             PyrosTweaks.GenesisTree => files.ReadStockGameFile("Data/Stats.datc64") is { } stats
                 ? ClientTableBuilder.GenesisTree(stock, stats, ClientTableBuilder.GenesisValues()) : null,
             PyrosTweaks.HidePhasingVisual => ClientTableBuilder.HidePhasingVisual(stock),
+            PyrosTweaks.RestoredNerfs => files.ReadStockGameFile("Data/Stats.datc64") is { } stats
+                ? ClientTableBuilder.SkillLevelValues(stock, stats,
+                    [RestoredNerfsRules.SentinelRadiusStat, RestoredNerfsRules.SentinelBurnStat],
+                    [RestoredNerfsRules.NerfedSentinelRadius, RestoredNerfsRules.NerfedSentinelBurn],
+                    [RestoredNerfsRules.SentinelRadius, RestoredNerfsRules.SentinelBurn]) : null,
             _ => null,
         };
     }

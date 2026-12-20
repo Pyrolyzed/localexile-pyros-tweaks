@@ -1,0 +1,25 @@
+diff --git a/src/GameServer.Gateway/Item/MutatedUniqueCatalog.cs b/src/GameServer.Gateway/Item/MutatedUniqueCatalog.cs
+index 4a2e58c8e..ed9e708ef 100644
+--- a/src/GameServer.Gateway/Item/MutatedUniqueCatalog.cs
++++ b/src/GameServer.Gateway/Item/MutatedUniqueCatalog.cs
+@@ -8,6 +8,10 @@ using GameServer.Core.Protocol.Instance;
+ /// </summary>
+ public static class MutatedUniqueCatalog
+ {
++    /// <summary>Mod hook, set when a mod loads and put back to null when it unloads: whether a retired Foulborn modifier
++    /// (Mods Id), which <see cref="Mutate"/> otherwise never gives, can be given again.</summary>
++    public static Func<string, bool>? AllowRetiredHook { get; set; }
++
+     /// <summary>Nothing to build: the pairs load with the game data (<see cref="GameDataCatalog.FoulbornMods"/>). Kept
+     /// for compiled mods that call it.</summary>
+     public static void LoadGameData(ModCatalog mods) { }
+@@ -48,7 +52,8 @@ public static class MutatedUniqueCatalog
+             var list = bySlot.TryGetValue(explicits[slot].Index, out var l) ? l : bySlot[explicits[slot].Index] = [];
+             // Retired in 3.28. Existing items still need their definitions when loaded.
+             list.AddRange(pairs.Where(p => p.Original == original
+-                && p.Foulborn is not ("MutatedUniqueRing20IgnitedEnemiesExplode" or "MutatedUniqueGlovesDexInt7PoisonSpread"))
++                && (p.Foulborn is not ("MutatedUniqueRing20IgnitedEnemiesExplode" or "MutatedUniqueGlovesDexInt7PoisonSpread")
++                    || AllowRetiredHook?.Invoke(p.Foulborn) == true))
+                 .Select(p => mods.ById(p.Foulborn)).OfType<ModCatalog.Mod>());
+         }
+         var slots = bySlot.Where(s => s.Value.Count > 0).Select(s => (Index: s.Key, Options: s.Value.ToArray())).OrderBy(s => s.Index).ToList();

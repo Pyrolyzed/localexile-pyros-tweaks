@@ -95,9 +95,14 @@ public static class ClientTableBuilder
     }
 
     /// <summary>PassiveSkills whose Genesis Tree nodes have their 3.27 stats (<paramref name="wanted"/>), so the tree's
-    /// tooltips show what the server gives. Each changed node gets a new Stats array at the end of the variable data, and
-    /// its five values and hard-mode values; every other row and byte stays.</summary>
-    public static byte[] GenesisTree(byte[] passiveSkills, byte[] statsTable, IReadOnlyDictionary<string, (string Stat, int Value)[]> wanted)
+    /// tooltips show what the server gives.</summary>
+    public static byte[] GenesisTree(byte[] passiveSkills, byte[] statsTable, IReadOnlyDictionary<string, (string Stat, int Value)[]> wanted) =>
+        WithNodeStats(passiveSkills, statsTable, wanted, hardmode: true);
+
+    /// <summary>PassiveSkills with other stats on some nodes. Each changed node gets a new Stats array at the end of the
+    /// variable data and its five values (with <paramref name="hardmode"/>, the hard-mode values too; not for a node that has
+    /// Ruthless stats of its own); every other row and byte stays.</summary>
+    public static byte[] WithNodeStats(byte[] passiveSkills, byte[] statsTable, IReadOnlyDictionary<string, (string Stat, int Value)[]> wanted, bool hardmode)
     {
         const int PassiveRow = 354, StatsRow = 105, PId = 0, PStats = 16;
         int[] valueColumns = [32, 36, 40, 44, 141], hardmodeColumns = [245, 249, 253, 257, 261];
@@ -138,7 +143,7 @@ public static class ClientTableBuilder
             {
                 int value = i < nodeStats.Length ? nodeStats[i].Value : 0;
                 table.SetI32(r, valueColumns[i], value);
-                table.SetI32(r, hardmodeColumns[i], value);
+                if (hardmode) table.SetI32(r, hardmodeColumns[i], value);
             }
             left.Remove(id);
         }
@@ -170,6 +175,46 @@ public static class ClientTableBuilder
 
         var result = (byte[])file.Clone();
         table.Fixed.CopyTo(result, 4);
+        return result;
+    }
+
+    /// <summary>GrantedEffectStatSetsPerLevel with other values for one skill level: the rows whose AdditionalStats are
+    /// <paramref name="stats"/> with the values <paramref name="before"/> get <paramref name="after"/>, written at the end of the
+    /// variable data. Rows (184 bytes): AdditionalStatsValues (i32 array: u64 count, u64 offset) at 56, AdditionalStats
+    /// (foreignrow array, 16 bytes each) at 136. A table that already has the new values comes back as it is.</summary>
+    public static byte[] SkillLevelValues(byte[] file, byte[] statsTable, string[] stats, int[] before, int[] after)
+    {
+        const int RowLength = 184, Values = 56, Stats = 136, StatsRow = 105;
+        var table = Dat.Parse(file, RowLength, "GrantedEffectStatSetsPerLevel");
+        var statTable = Dat.Parse(statsTable, StatsRow, "Stats");
+        var statRows = new Dictionary<string, long>(StringComparer.Ordinal);
+        for (int r = 0; r < statTable.Rows; r++) statRows.TryAdd(statTable.String(r, 0), r);
+        var keys = stats.Select(s => statRows.TryGetValue(s, out long row) ? row
+            : throw new InvalidDataException($"No stat '{s}' in this client's Stats table.")).ToArray();
+
+        bool Has(int row, int[] values)
+        {
+            if (table.U64(row, Stats) != (ulong)keys.Length || table.U64(row, Values) != (ulong)keys.Length) return false;
+            int statsAt = (int)table.U64(row, Stats + 8), valuesAt = (int)table.U64(row, Values + 8);
+            for (int i = 0; i < keys.Length; i++)
+                if (BinaryPrimitives.ReadInt64LittleEndian(table.Variable.AsSpan(statsAt + i * 16)) != keys[i]
+                    || BinaryPrimitives.ReadInt32LittleEndian(table.Variable.AsSpan(valuesAt + i * 4)) != values[i]) return false;
+            return true;
+        }
+
+        int changed = 0;
+        bool already = false;
+        for (int r = 0; r < table.Rows; r++)
+            if (Has(r, before)) { table.SetU64(r, Values + 8, (ulong)table.Variable.Length); changed++; }
+            else if (Has(r, after)) already = true;
+        if (changed == 0)
+            return already ? file : throw new InvalidDataException("GrantedEffectStatSetsPerLevel has no row with " +
+                $"{string.Join(", ", stats)} = {string.Join(", ", before)} (a different game build?).");
+
+        var result = new byte[file.Length + after.Length * 4];
+        file.CopyTo(result, 0);
+        table.Fixed.CopyTo(result, 4);
+        for (int i = 0; i < after.Length; i++) BinaryPrimitives.WriteInt32LittleEndian(result.AsSpan(file.Length + i * 4), after[i]);
         return result;
     }
 

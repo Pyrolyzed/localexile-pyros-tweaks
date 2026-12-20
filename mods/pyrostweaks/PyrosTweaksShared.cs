@@ -12,8 +12,8 @@ public static class PyrosTweaks
     /// <summary>The settings groups (settings.json), one per feature.</summary>
     public const string AutoLevelGems = "autoLevelGems", CosmeticTiers = "cosmeticTiers", Experience = "experience",
         FoulbornAffinity = "foulbornAffinity", GambleCharacterLevel = "gambleCharacterLevel", GenesisTree = "genesisTree",
-        HidePhasingVisual = "hidePhasingVisual", PackScaling = "packScaling", PassiveMultiplier = "passiveMultiplier",
-        StashLimits = "stashLimits";
+        HidePhasingVisual = "hidePhasingVisual", IgnoreLevelRequirements = "ignoreLevelRequirements", MapReveal = "mapReveal", PackScaling = "packScaling", PassiveMultiplier = "passiveMultiplier",
+        RestoredNerfs = "restoredNerfs", StashLimits = "stashLimits";
 
     /// <summary>The client mod's folder (Client/Mods/pyrostweaks) from the LocalExile folder.</summary>
     public static string ClientModDir(string localExileRoot) => Path.Combine(localExileRoot, "Client", "Mods", ModId);
@@ -27,6 +27,7 @@ public static class PyrosTweaks
         (FoulbornAffinity, "Data/StashTabAffinities.datc64"),
         (GenesisTree, "Data/PassiveSkills.datc64"),
         (HidePhasingVisual, "Data/BuffVisuals.datc64"),
+        (RestoredNerfs, "Data/GrantedEffectStatSetsPerLevel.datc64"),
     ];
 
     /// <summary>What the mod keeps from the client between starts (Client/Mods/.pyrostweaks): beside the client mod's
@@ -45,11 +46,12 @@ public static class PyrosTweaks
 
     /// <summary>Puts each table whose feature is on (<paramref name="wanted"/>) where the client reads it, and takes away
     /// the others. Returns one line per table for the log. A file is only written when its bytes differ.</summary>
-    public static List<string> SyncClientTables(string tablesDir, string clientModDir, Func<string, bool> wanted)
+    public static List<string> SyncClientTables(string tablesDir, string clientModDir, Func<string, bool> wanted, string passiveFingerprint)
     {
         var report = new List<string>();
         foreach (var (feature, table) in ClientTables)
         {
+            if (table == PassiveTable) continue;   // SyncPassiveTables, below
             string overlay = OverlayPath(clientModDir, table);
             string built = Path.Combine(tablesDir, table.Replace('/', Path.DirectorySeparatorChar));
             if (!wanted(feature))
@@ -68,6 +70,56 @@ public static class PyrosTweaks
             File.WriteAllBytes(overlay + ".tmp", bytes);
             File.Move(overlay + ".tmp", overlay, overwrite: true);
             report.Add($"{table} served from the next game start");
+        }
+        report.AddRange(SyncPassiveTables(tablesDir, clientModDir, wanted(GenesisTree), passiveFingerprint));
+        return report;
+    }
+
+    public const string PassiveTable = "Data/PassiveSkills.datc64";
+
+    /// <summary>The client's language folders under Data/ ("" for English).</summary>
+    public static readonly string[] Languages = ["", "French/", "German/", "Japanese/", "Korean/", "Portuguese/", "Russian/",
+        "Spanish/", "Thai/", "Traditional Chinese/", "Simplified Chinese/"];
+
+    /// <summary>A table's virtual path in a language ("" or "French/").</summary>
+    public static string InLanguage(string table, string language) => table.Replace("Data/", "Data/" + language, StringComparison.Ordinal);
+
+    /// <summary>Where the client half keeps the passive tables the client should read (Genesis Tree, Restored Nerfs and
+    /// Passive Multiplier applied), with the settings they were made with (<see cref="PassiveFingerprintFile"/>).</summary>
+    public static string PassiveDir(string clientModDir) => Path.Combine(KeptDir(clientModDir), "passive");
+
+    public static string PassiveFingerprintFile(string clientModDir) => Path.Combine(PassiveDir(clientModDir), "settings.txt");
+
+    /// <summary>Where a passive table of <see cref="PassiveDir"/> is kept.</summary>
+    public static string KeptPassivePath(string clientModDir, string language) =>
+        Path.Combine(PassiveDir(clientModDir), InLanguage(PassiveTable, language).Replace('/', Path.DirectorySeparatorChar));
+
+    /// <summary>The passive tables (every language) where LECE serves them from the client's first read: the client half's
+    /// finished ones while they were made with the current settings (<paramref name="fingerprint"/>), else Genesis Tree's
+    /// English one while it is <paramref name="genesis"/>, else none. Since LECE 1.8 the client reads PassiveSkills before
+    /// client mods load, so a copy served only from the client half's Load comes too late.</summary>
+    public static List<string> SyncPassiveTables(string tablesDir, string clientModDir, bool genesis, string fingerprint)
+    {
+        var report = new List<string>();
+        string stamp = PassiveFingerprintFile(clientModDir);
+        bool current = File.Exists(stamp) && File.ReadAllText(stamp) == fingerprint;
+        foreach (string language in Languages)
+        {
+            string table = InLanguage(PassiveTable, language);
+            string overlay = OverlayPath(clientModDir, table);
+            string? source = current && File.Exists(KeptPassivePath(clientModDir, language)) ? KeptPassivePath(clientModDir, language)
+                : language.Length == 0 && genesis ? Path.Combine(tablesDir, table.Replace('/', Path.DirectorySeparatorChar)) : null;
+            if (source is null || !File.Exists(source))
+            {
+                if (File.Exists(overlay)) { File.Delete(overlay); report.Add($"{table} removed"); }
+                continue;
+            }
+            byte[] bytes = File.ReadAllBytes(source);
+            if (File.Exists(overlay) && File.ReadAllBytes(overlay).AsSpan().SequenceEqual(bytes)) continue;
+            Directory.CreateDirectory(Path.GetDirectoryName(overlay)!);
+            File.WriteAllBytes(overlay + ".tmp", bytes);
+            File.Move(overlay + ".tmp", overlay, overwrite: true);
+            report.Add($"{table} served from the next game start ({(source == KeptPassivePath(clientModDir, language) ? "multiplied" : "Genesis Tree")})");
         }
         return report;
     }
@@ -95,8 +147,28 @@ public sealed class PyrosTweaksSettingsFile
         return Get(Get(Get(Get(_declared, group) as JsonObject, "settings") as JsonObject, name) as JsonObject, "default");
     }
 
+    /// <summary>What the passive tables depend on: every value of the Passive Multiplier, Genesis Tree and Restored Nerfs
+    /// groups. Both halves compute it from the same files, so the server half knows whether the client half's finished
+    /// passive tables still fit the settings.</summary>
+    public string PassiveFingerprint()
+    {
+        var parts = new List<string>();
+        foreach (string group in new[] { PyrosTweaks.PassiveMultiplier, PyrosTweaks.GenesisTree, PyrosTweaks.RestoredNerfs })
+        {
+            var keys = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (key, _) in Get(Get(_declared, group) as JsonObject, "settings") as JsonObject ?? []) keys.Add(key);
+            foreach (var (key, _) in Get(_user, group) as JsonObject ?? []) keys.Add(key);
+            foreach (string key in keys) parts.Add($"{group}.{key}={Value(group, key)?.ToJsonString() ?? "null"}");
+        }
+        return string.Join("\n", parts);
+    }
+
     /// <summary>The feature's "enabled" switch (off when nothing says otherwise, as its default is).</summary>
     public bool Enabled(string group) => Value(group, "enabled") is JsonValue v && v.TryGetValue(out bool on) ? on : false;
+
+    /// <summary>A feature's own on/off option, off while the feature is.</summary>
+    public bool On(string group, string name) =>
+        Enabled(group) && Value(group, name) is JsonValue v && v.TryGetValue(out bool on) && on;
 
     public double? Number(string group, string name) => Value(group, name) is JsonValue v
         ? v.TryGetValue(out double d) ? d

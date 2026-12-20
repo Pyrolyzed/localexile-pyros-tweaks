@@ -16,10 +16,6 @@ public static class PassiveMultiplierClient
 {
     const string Table = "Data/PassiveSkills.datc64", StatsTable = "Data/Stats.datc64";
 
-    // The client reads Data/<language>/... for a language other than English; each one present gets its own copy.
-    static readonly string[] Languages = ["", "French/", "German/", "Japanese/", "Korean/", "Portuguese/", "Russian/",
-        "Spanish/", "Thai/", "Traditional Chinese/", "Simplified Chinese/"];
-
     /// <param name="passiveSkills">The English passive table to start from when the mod serves its own (Genesis Tree's), else
     /// null for what the client reads.</param>
     /// <returns>Whether it serves its own English passive table (else the caller serves <paramref name="passiveSkills"/>).</returns>
@@ -28,32 +24,52 @@ public static class PassiveMultiplierClient
         var log = context.Logger;
         try
         {
-            var (passive, atlas, ascendancy, downside, mastery, source) = ReadSettings(settings);
+            var (passive, atlas, ascendancy, downside, mastery, genesisTree, source) = ReadSettings(settings);
+            // Restored Nerfs' nodes are put back first, then multiplied, as the server does.
+            bool trickster = settings.On(PyrosTweaks.RestoredNerfs, RestoredNerfsRules.TricksterKey);
+            var restored = RestoredNerfsRules.Nodes(settings.On(PyrosTweaks.RestoredNerfs, RestoredNerfsRules.GolemsKey), trickster, server: false);
+            if (trickster) PatchActionSpeedText(context, ascendancy);
             PatchCapTexts(context, ascendancy);
             UpdateMasteryTables(context, mastery, downside);
-            if (passive == 1 && atlas == 1 && ascendancy == 1 && downside == 1 && mastery == 1) { log.Info($"Passive Multiplier: every multiplier is 1 ({source}); the tree is unchanged."); return false; }
+            string clientMod = context.ModDirectory;
+            var finished = new Dictionary<string, byte[]>();
+            if (restored.Count == 0 && passive == 1 && atlas == 1 && ascendancy == 1 && downside == 1 && genesisTree == 1)
+            {
+                KeepFinished(context, settings, finished);
+                log.Info($"Passive Multiplier: every tree multiplier is 1 ({source}); the tree is unchanged.");
+                return false;
+            }
 
             var files = context.Game.Files;
             bool english = false;
-            foreach (string language in Languages)
+            foreach (string language in PyrosTweaks.Languages)
             {
-                string path = Table.Replace("Data/", "Data/" + language, StringComparison.Ordinal);
-                string statsPath = StatsTable.Replace("Data/", "Data/" + language, StringComparison.Ordinal);
+                string path = PyrosTweaks.InLanguage(Table, language);
+                string statsPath = PyrosTweaks.InLanguage(StatsTable, language);
                 if (language.Length > 0 && !files.Exists(path)) continue;
-                if ((language.Length == 0 && passiveSkills is not null ? passiveSkills : files.ReadAllBytes(path)) is not { } table || (files.ReadAllBytes(statsPath) ?? files.ReadAllBytes(StatsTable)) is not { } stats)
+                byte[]? table = language.Length == 0 && passiveSkills is not null ? passiveSkills : files.ReadAllBytes(path);
+                // This mod's finished copy from an earlier start (served from files/) is already multiplied: start from
+                // the game's own table again.
+                if (table is not null && table != passiveSkills && IsOurs(clientMod, language, path, table)) table = files.ReadStockGameFile(path);
+                if (table is null || (files.ReadAllBytes(statsPath) ?? files.ReadAllBytes(StatsTable)) is not { } stats)
                 {
                     log.Warn($"Passive Multiplier: could not read {path}; its tooltips are unchanged.");
                     continue;
                 }
-                var result = PassiveTableScaler.Scale(table, stats, passive, atlas, ascendancy, downside);
+                if (restored.Count > 0) table = ClientTableBuilder.WithNodeStats(table, stats, restored, hardmode: false);
+                var result = PassiveTableScaler.Scale(table, stats, passive, atlas, ascendancy, downside, genesisTree);
+                // Served now, for a client that reads the table after its mods load, and kept for files/, which the client
+                // reads from its first read on (LECE 1.8: before client mods load).
                 files.RegisterVirtualFile(path, result.Table);
                 files.Invalidate(path);
+                finished[language] = result.Table;
                 english |= language.Length == 0;
                 if (language.Length == 0)
-                    log.Info($"Passive Multiplier: passive tree x{passive}, Atlas tree x{atlas} ({source}): {result.CharacterNodes} " +
-                        $"passive and {result.AtlasNodes} Atlas nodes show their multiplied values ({result.Values} values).");
+                    log.Info($"Passive Multiplier: passive tree x{passive}, Atlas tree x{atlas}, Genesis Tree x{genesisTree} ({source}): " +
+                        $"{result.CharacterNodes} passive, {result.AtlasNodes} Atlas and {result.GenesisNodes} Genesis Tree nodes show their multiplied values ({result.Values} values); Restored Nerfs changed {restored.Count}.");
             }
             context.Game.DatTables.InvalidateCache("PassiveSkills");
+            KeepFinished(context, settings, finished);
             return english;
         }
         catch (Exception ex)
@@ -61,6 +77,49 @@ public static class PassiveMultiplierClient
             log.Error("Passive Multiplier: the tree's tooltips are unchanged (the server half still multiplies the stats).", ex);
             return false;
         }
+    }
+
+    /// <summary>Keeps the finished passive tables (by language) with the settings they were made with, and puts them in
+    /// files/ (<see cref="PyrosTweaks.SyncPassiveTables"/>), where the client reads them from the next start on. With none,
+    /// files/ gets Genesis Tree's table while it is on. The server half does the same at each Gateway start.</summary>
+    static void KeepFinished(IClientContext context, PyrosTweaksSettingsFile settings, Dictionary<string, byte[]> finished)
+    {
+        var log = context.Logger;
+        try
+        {
+            string clientMod = context.ModDirectory;
+            foreach (string language in PyrosTweaks.Languages)
+            {
+                string kept = PyrosTweaks.KeptPassivePath(clientMod, language);
+                if (!finished.TryGetValue(language, out byte[]? bytes))
+                {
+                    if (File.Exists(kept)) File.Delete(kept);
+                    continue;
+                }
+                if (File.Exists(kept) && File.ReadAllBytes(kept).AsSpan().SequenceEqual(bytes)) continue;
+                Directory.CreateDirectory(Path.GetDirectoryName(kept)!);
+                File.WriteAllBytes(kept + ".tmp", bytes);
+                File.Move(kept + ".tmp", kept, overwrite: true);
+            }
+            string fingerprint = settings.PassiveFingerprint();
+            File.WriteAllText(PyrosTweaks.PassiveFingerprintFile(clientMod), fingerprint);
+            bool genesis = settings.On(PyrosTweaks.GenesisTree, "revertNodes");
+            foreach (string line in PyrosTweaks.SyncPassiveTables(PyrosTweaks.BuiltDir(clientMod), clientMod, genesis, fingerprint))
+                log.Info($"Passive Multiplier: {line}.");
+        }
+        catch (Exception ex)
+        {
+            log.Error("Passive Multiplier: could not keep the multiplied passive tables; the tree's tooltips may show the game's values from the next start.", ex);
+        }
+    }
+
+    /// <summary>Whether <paramref name="table"/> is this mod's own passive table (finished or Genesis Tree's), served
+    /// from files/.</summary>
+    static bool IsOurs(string clientMod, string language, string path, byte[] table)
+    {
+        foreach (string own in new[] { PyrosTweaks.OverlayPath(clientMod, path), PyrosTweaks.KeptPassivePath(clientMod, language) })
+            if (File.Exists(own) && File.ReadAllBytes(own).AsSpan().SequenceEqual(table)) return true;
+        return false;
     }
 
     /// <summary>The masteries' tooltips. The client has read PassiveSkillMasteryEffects before client mods load, so the
@@ -137,22 +196,42 @@ public static class PassiveMultiplierClient
         }
     }
 
+    /// <summary>Restored Nerfs' One Step Ahead: the text of "Your Action Speed is at least 90% of base value" (a number in the
+    /// text, not a value) names the server's floor. Only One Step Ahead has that stat.</summary>
+    static void PatchActionSpeedText(IClientContext context, decimal ascendancy)
+    {
+        int floor = 100 + PassiveMultiplierRules.Scale(RestoredNerfsRules.ActionSpeedFloor, ascendancy);
+        string Patch(string text)
+        {
+            const string stat = " " + RestoredNerfsRules.ActionSpeedStat;
+            int at = text.IndexOf(stat + "\r\n", StringComparison.Ordinal);
+            if (at < 0) at = text.IndexOf(stat + "\n", StringComparison.Ordinal);
+            if (at < 0) return text;
+            at += stat.Length;   // past the stat's own name, which also ends in 90%
+            int end = text.IndexOf("description", at, StringComparison.Ordinal);
+            if (end < 0) end = text.Length;
+            return text[..at] + text[at..end].Replace("90%", $"{floor}%", StringComparison.Ordinal) + text[end..];
+        }
+        foreach (string file in StatDescriptionFiles) context.TrackDisposable(context.Game.Files.RegisterTextPatch(file, Patch));
+    }
+
     static readonly string[] StatDescriptionFiles =
         ["Metadata/StatDescriptions/stat_descriptions.txt", "Metadata/StatDescriptions/passive_skill_stat_descriptions.txt"];
 
     /// <summary>The multipliers: the passiveMultiplier group of the user's values (data/mods/pyrostweaks.json of the
     /// LocalExile folder) over the installed server half's defaults (<see cref="PyrosTweaksSettingsFile"/>). All 1 while
     /// the feature is off.</summary>
-    static (decimal Passive, decimal Atlas, decimal Ascendancy, decimal Downside, decimal Mastery, string Source) ReadSettings(PyrosTweaksSettingsFile file)
+    static (decimal Passive, decimal Atlas, decimal Ascendancy, decimal Downside, decimal Mastery, decimal Genesis, string Source) ReadSettings(PyrosTweaksSettingsFile file)
     {
         const string g = PyrosTweaks.PassiveMultiplier;
         string source = file.HasUserValues ? "your settings" : "defaults";
-        if (!file.Enabled(g)) return (1, 1, 1, 1, 1, "off");
+        if (!file.Enabled(g)) return (1, 1, 1, 1, 1, 1, "off");
         decimal Get(string key, double fallback) => PassiveMultiplierRules.Multiplier(file.Number(g, key) ?? fallback);
         return (Get(PassiveMultiplierRules.PassiveTreeKey, PassiveMultiplierRules.DefaultMultiplier),
             Get(PassiveMultiplierRules.AtlasTreeKey, PassiveMultiplierRules.DefaultMultiplier),
             Get(PassiveMultiplierRules.AscendancyKey, PassiveMultiplierRules.DefaultAscendancyMultiplier),
             Get(PassiveMultiplierRules.DownsideKey, PassiveMultiplierRules.DefaultDownsideMultiplier),
-            Get(PassiveMultiplierRules.MasteryKey, PassiveMultiplierRules.DefaultMasteryMultiplier), source);
+            Get(PassiveMultiplierRules.MasteryKey, PassiveMultiplierRules.DefaultMasteryMultiplier),
+            Get(PassiveMultiplierRules.GenesisTreeKey, PassiveMultiplierRules.DefaultMultiplier), source);
     }
 }

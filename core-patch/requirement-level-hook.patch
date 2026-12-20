@@ -1,0 +1,92 @@
+diff --git a/Modules/Core/Game/Item/Items.cs b/Modules/Core/Game/Item/Items.cs
+index 12d0627cd..6d6d319c5 100644
+--- a/Modules/Core/Game/Item/Items.cs
++++ b/Modules/Core/Game/Item/Items.cs
+@@ -304,7 +304,8 @@ public static partial class Game
+             why = missing;
+             return null;
+         }
+-        int max = Math.Min(SkillsFor(player).MaxLevelAt(type.Variant(gem.GemVariant).Effect, player.Pools.Level), type.MaxLevel);
++        int max = Math.Min(SkillsFor(player).MaxLevelAt(type.Variant(gem.GemVariant).Effect,
++            GameEvents.ResolveRequirementLevel(player, player.Pools.Level)), type.MaxLevel);
+         if (level >= max) { why = $"{ItemsFor(player).GemName(gem)} is at its highest level ({max})"; return null; }
+         return gem with { GemExperience = type.ExperienceFor(level + 1) };
+     }
+@@ -1635,7 +1636,7 @@ public static partial class Game
+                 reqInt = Math.Max(reqInt, g.Int);
+             }
+         }
+-        if (player.Pools.Level < reqLevel) return false;
++        if (GameEvents.ResolveRequirementLevel(player, player.Pools.Level) < reqLevel) return false;
+         if (ignoreAttributes) return true;
+         if (reqStr > 0 && RequirementAttribute(player, Stat.Strength, player.Pools.Strength) < reqStr) return false;
+         if (reqDex > 0 && RequirementAttribute(player, Stat.Dexterity, player.Pools.Dexterity) < reqDex) return false;
+diff --git a/Modules/Core/Game/Passive/Progression.cs b/Modules/Core/Game/Passive/Progression.cs
+index 4fc7ddd3b..96a805615 100644
+--- a/Modules/Core/Game/Passive/Progression.cs
++++ b/Modules/Core/Game/Passive/Progression.cs
+@@ -1307,7 +1307,8 @@ public static partial class Game
+                     GameEvents.ResolveRequirementAttribute(player, Stat.Dexterity, Math.Max(dex, requirement)),
+                     GameEvents.ResolveRequirementAttribute(player, Stat.Intelligence, Math.Max(intel, requirement)));
+             }
+-            (inactive, active) = ResolveRestrictedEquipment(qualifying, equipment, level ?? player.Pools.Level,
++            (inactive, active) = ResolveRestrictedEquipment(qualifying, equipment,
++                GameEvents.ResolveRequirementLevel(player, level ?? player.Pools.Level),
+                 Totals, before, exemptions, catalog.Mods);
+         }
+         if (invalidOffHand != 0) inactive.Add(invalidOffHand);
+@@ -4110,7 +4111,7 @@ public static partial class Game
+         var items = ItemsOf(player);
+         var catalog = ItemsFor(player);
+         var skills = SkillsFor(player);
+-        int playerLevel = player.Pools.Level;
++        int playerLevel = GameEvents.ResolveRequirementLevel(player, player.Pools.Level);
+         int corruptedBonus = PlayerStat(player, Stat.CorruptedGemExperienceGainPlusPct);
+         Item? lastBlueHost = null;
+         int blueBonus = 0;
+diff --git a/Modules/Core/Game/Skill/Skills.cs b/Modules/Core/Game/Skill/Skills.cs
+index 30ae87681..13173bd9f 100644
+--- a/Modules/Core/Game/Skill/Skills.cs
++++ b/Modules/Core/Game/Skill/Skills.cs
+@@ -1537,7 +1537,7 @@ public static partial class Game
+         int effect = type.Variant(gem.GemVariant).Effect;
+         if (effect < 0) return null;
+         string name = ItemsFor(player).GemName(gem);
+-        int characterLevel = snapshot?.Level ?? player.Pools.Level;
++        int characterLevel = GameEvents.ResolveRequirementLevel(player, snapshot?.Level ?? player.Pools.Level);
+         if (SkillsFor(player).PlayerLevelReq(effect, level) is int needs and > 0 && characterLevel < needs)
+             return $"{name} at level {level} requires level {needs} (character is {characterLevel})";
+         if (snapshot?.IgnoreAttributeRequirements ?? player.Pools.IgnoreAttributeRequirements) return null;
+diff --git a/src/GameServer.Gateway/Modding/GameEvents.cs b/src/GameServer.Gateway/Modding/GameEvents.cs
+index 8c49aac8e..27fdbe49f 100644
+--- a/src/GameServer.Gateway/Modding/GameEvents.cs
++++ b/src/GameServer.Gateway/Modding/GameEvents.cs
+@@ -795,6 +795,28 @@ public static class GameEvents
+         return resolved;
+     }
+ 
++    /// <summary>Overrides the character level that level requirements are checked against: socketing and using gems,
++    /// the requirement a socketed gem adds to its item, how far a gem's experience may level it, and worn items. Return a
++    /// replacement level or null to keep the character's own. The client checks gem levels itself, so a mod raising this
++    /// needs a client half for the client to allow the same.</summary>
++    public static readonly GameEvent<Func<Player, int, int?>> RequirementLevel = new();
++
++    public static int ResolveRequirementLevel(Player player, int level)
++    {
++        var subscribers = RequirementLevel.Snapshot;
++        if (subscribers.IsEmpty) return level;
++        var league = Program.LeagueFor(player);
++        int resolved = level;
++        for (int i = 0; i < subscribers.Length; i++)
++        {
++            var subscriber = subscribers[i];
++            if (!subscriber.AppliesTo(league)) continue;
++            try { if (subscriber.Run(player, resolved) is int next) resolved = next; }
++            catch (Exception ex) { GameEventOwners.Failed(subscriber.Owner, nameof(RequirementLevel), ex); }
++        }
++        return resolved;
++    }
++
+     /// <summary>Stats added to the character's own, by <c>Stats.dat</c> id, whenever the server rebuilds its stats.</summary>
+     public static readonly GameEvent<Action<StatSheet>> Stats = new();
+ 
