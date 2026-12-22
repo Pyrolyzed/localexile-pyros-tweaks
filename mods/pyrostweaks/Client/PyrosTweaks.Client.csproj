@@ -15,7 +15,9 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <LangVersion>latest</LangVersion>
     <RootNamespace>PyrosTweaksClient</RootNamespace>
-    <AssemblyName>pyrostweaks.Client</AssemblyName>
+    <!-- The variant to build (build.ps1): its id names the assembly and its folder has the id's file. -->
+    <ModVariant Condition="'$(ModVariant)' == ''">pyrostweaks</ModVariant>
+    <AssemblyName>$(ModVariant).Client</AssemblyName>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <GenerateDependencyFile>false</GenerateDependencyFile>
 
@@ -43,7 +45,8 @@
 
   <ItemGroup Condition="'$(_ClientSdk)' != ''">
     <!-- Shared rules in the mod root, compiled by the server half too. -->
-    <Compile Include="..\*.cs" Link="Shared\%(Filename)%(Extension)" />
+    <Compile Include="..\*.cs" Exclude="..\PyrosTweaksModId.cs" Link="Shared\%(Filename)%(Extension)" />
+    <Compile Include="..\..\$(ModVariant)\PyrosTweaksModId.cs" Link="Shared\PyrosTweaksModId.cs" />
     <!-- Genesis Tree's 3.27 node stats for the client table it builds (tools/generate-values.py writes the file). -->
     <EmbeddedResource Include="..\..\..\data\genesis-3.27-client.json" LogicalName="genesis-3.27-client.json" />
 
@@ -55,7 +58,7 @@
       <Private>false</Private>
     </Reference>
 
-    <None Include="..\mod.json" Link="mod.json" Condition="Exists('..\mod.json')" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\$(ModVariant)\mod.json" Link="mod.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\icon.png" Link="icon.png" Condition="Exists('..\icon.png')" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

@@ -5,10 +5,8 @@ using System.Text.Json.Nodes;
 
 namespace PyrosTweaksShared;
 
-public static class PyrosTweaks
+public static partial class PyrosTweaks
 {
-    public const string ModId = "pyrostweaks";
-
     /// <summary>The settings groups (settings.json), one per feature.</summary>
     public const string AutoLevelGems = "autoLevelGems", CosmeticTiers = "cosmeticTiers", Experience = "experience",
         FoulbornAffinity = "foulbornAffinity", GambleCharacterLevel = "gambleCharacterLevel", GenesisTree = "genesisTree",

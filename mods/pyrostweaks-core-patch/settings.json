@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "settings": {
+    "hiveblood": {
+      "type": "group", "label": "Hiveblood",
+      "description": "Multiplies the Hiveblood you gain and how much you can hold.",
+      "settings": {
+        "enabled": {"type": "bool", "default": false, "label": "Enabled", "description": "Turns Hiveblood on or off."},
+        "gainMultiplier": {"type": "number", "default": 1, "min": 0, "max": 100, "step": 0.01, "format": "multiplier", "label": "Hiveblood gained multiplier", "description": "Multiplies every Hiveblood award, after your own bonuses: 2 is twice as much, 0 gives none.", "when": {"enabled": true}},
+        "capMultiplier": {"type": "number", "default": 1, "min": 0.1, "max": 100, "step": 0.01, "format": "multiplier", "label": "Hiveblood cap multiplier", "description": "Multiplies how much Hiveblood you can hold (100,000): 2 is 200,000. A cap below what you have keeps it, but adds nothing until you spend some. The game's gauge is drawn for 100,000.", "when": {"enabled": true}}
+      }
+    },
+    "monsterMultipliers": {
+      "type": "group", "label": "Monster Multipliers",
+      "description": "Multiplies the strength of every hostile monster: normal, magic, rare, unique and bosses, in the campaign and in maps, on top of their own mods and the map's. New monsters have them; an area already open keeps its monsters.",
+      "settings": {
+        "enabled": {"type": "bool", "default": false, "label": "Enabled", "description": "Turns Monster Multipliers on or off."},
+        "damage": {"type": "number", "default": 1, "min": 0, "max": 100, "step": 0.01, "format": "multiplier", "label": "Damage multiplier", "description": "Multiplies the damage of monsters' hits, their ailments and their damage over time. Traps, map ground effects and a few league hazards that no monster deals keep the game's damage.", "when": {"enabled": true}},
+        "life": {"type": "number", "default": 1, "min": 0.01, "max": 100, "step": 0.01, "format": "multiplier", "label": "Life and energy shield multiplier", "description": "Multiplies monsters' maximum life and energy shield. The game holds at most about 2.1 billion life.", "when": {"enabled": true}},
+        "speed": {"type": "number", "default": 1, "min": 0.1, "max": 10, "step": 0.01, "format": "multiplier", "label": "Attack and cast speed multiplier", "description": "Multiplies monsters' attack and cast speed: 2 is twice as fast. Cooldowns stay, and so do the timings some boss fights script themselves.", "when": {"enabled": true}},
+        "resistances": {"type": "number", "default": 1, "min": 0, "max": 10, "step": 0.01, "format": "multiplier", "label": "Resistances multiplier", "description": "Multiplies monsters' fire, cold, lightning and chaos resistance: 2 makes 30% 60%. The game's 75% maximum stays; what is above it works against exposure and curses. No resistance or a negative one stays as it is, and so does one that only applies at times (on low life, say).", "when": {"enabled": true}},
+        "evasion": {"type": "number", "default": 1, "min": 0, "max": 100, "step": 0.01, "format": "multiplier", "label": "Evasion multiplier", "description": "Multiplies monsters' evasion rating.", "when": {"enabled": true}},
+        "armour": {"type": "number", "default": 1, "min": 0, "max": 100, "step": 0.01, "format": "multiplier", "label": "Armour multiplier", "description": "Multiplies monsters' armour.", "when": {"enabled": true}}
+      }
+    },
+    "scarabPower": {
+      "type": "group", "label": "Scarab Power",
+      "description": "Multiplies the amounts and chances of the scarabs you use with a map: with 2, \"2 additional\" is 4 and a 25% chance 50%.",
+      "settings": {
+        "enabled": {"type": "bool", "default": false, "label": "Enabled", "description": "Turns Scarab Power on or off."},
+        "multiplier": {"type": "number", "default": 1, "min": 0, "max": 10, "step": 0.01, "format": "multiplier", "label": "Scarab power multiplier", "description": "Results are rounded, and at least 1 unless this is 0. Scarabs that only switch something on stay as they are, and chances still stop at 100% (some at the game's own lower limit). What makes a scarab's content harder grows too. Applies to maps opened from now on.", "when": {"enabled": true}}
+      }
+    }
+  }
+}

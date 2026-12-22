@@ -2,14 +2,14 @@
 // "enabled" switch; this class reads the settings and starts the features that are on. Saving a setting (Waypoint, or
 // /xp_mult) reloads the mod, and the new load starts them again with the new values.
 //
-// Several features need hooks that come with the core patches in core-patch/ (see the README). The client half
+// The Core Patch variant (mods/pyrostweaks-core-patch) adds the features that need the patches in core-patch/. The client half
 // (Client/) shows their changes in the client, with tables it builds from the client's own (served from
 // Client/Mods/pyrostweaks/files/; this class serves or removes them as the settings change, before the client starts).
 using PyrosTweaksShared;
 
 public sealed record Toggle(bool Enabled = false);
 
-public sealed record PyrosTweaksSettings(
+public sealed partial record PyrosTweaksSettings(
     Toggle AutoLevelGems,
     ChainProliferationSettings ChainProliferation,
     Toggle CosmeticTiers,
@@ -45,7 +45,7 @@ public interface ITweak : IDisposable
     void Load(IModContext mod, PyrosTweaksSettings settings);
 }
 
-public sealed class PyrosTweaksMod : IMod, IDisposable
+public sealed partial class PyrosTweaksMod : IMod, IDisposable
 {
     readonly List<ITweak> _running = [];
 
@@ -77,11 +77,15 @@ public sealed class PyrosTweaksMod : IMod, IDisposable
         Start(mod, settings, "Stash Limits", settings.StashLimits.Enabled, new StashLimitsTweak());
         Start(mod, settings, "Trigger Cooldowns", settings.TriggerCooldowns.Enabled, new TriggerCooldownsTweak());
         Start(mod, settings, "Voices Passives", settings.VoicesPassives.Enabled, new VoicesPassivesTweak());
+        StartCorePatchFeatures(mod, settings);
         // Passive Multiplier comes last: it multiplies what Genesis Tree and Restored Nerfs give their nodes. It also runs while off: it takes its masteries' tooltip table back out of the client.
         Start(mod, settings, "Passive Multiplier", true, new PassiveMultiplierTweak());
 
         SyncClientTables(mod, settings);
     }
+
+    /// <summary>The features only the Core Patch variant has; nothing here.</summary>
+    partial void StartCorePatchFeatures(IModContext mod, PyrosTweaksSettings settings);
 
     void Start(IModContext mod, PyrosTweaksSettings settings, string name, bool enabled, ITweak tweak)
     {

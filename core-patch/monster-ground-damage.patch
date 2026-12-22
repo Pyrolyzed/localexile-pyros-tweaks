@@ -1,0 +1,780 @@
+diff --git a/Modules/Core/Content/Heist/HeistQuest.Tarollo.cs b/Modules/Core/Content/Heist/HeistQuest.Tarollo.cs
+index 8159d35..d02101b 100644
+--- a/Modules/Core/Content/Heist/HeistQuest.Tarollo.cs
++++ b/Modules/Core/Content/Heist/HeistQuest.Tarollo.cs
+@@ -203,10 +203,10 @@ static partial class HeistQuest
+         // boiling pool already draws its own art above this invisible ground.
+         if (effect == Quickblood) kind = kind with { Art = "", BuffRow = BuffRows.Find("heist_freidrich_bloodpool_blood") };
+         double lifetime = effect == Quickblood ? double.PositiveInfinity : stats.GetValueOrDefault(Stat.BaseSkillEffectDuration) / 1000d;
+-        return PlaceHostileGround(p, owner, kind, new Dictionary<uint, int>
++        return PlaceHostileGround(p, owner, kind, MonsterScaling.Ground(p.Area.Monsters.GetValueOrDefault(owner), new Dictionary<uint, int>
+         {
+             [Stat.BasePhysicalDamageTakenPerMinute] = stats.GetValueOrDefault(Stat.BasePhysicalDamageToDealPerMinute),
+-        }, at, kind.ArtCells, lifetime);
++        }), at, kind.ArtCells, lifetime);
+     }
+ 
+     static async Task Explode(Player p, SpawnedMonster boss, SpawnedMonster slave, double now)
+diff --git a/Modules/Core/Game/Effects/MonsterRules.cs b/Modules/Core/Game/Effects/MonsterRules.cs
+index 2ddfb46..56e91c0 100644
+--- a/Modules/Core/Game/Effects/MonsterRules.cs
++++ b/Modules/Core/Game/Effects/MonsterRules.cs
+@@ -523,7 +523,7 @@ public static partial class Game
+                     };
+                     if (gKind != MonsterGroundEffectKind.None)
+                         PendingMonsterGrounds.GetOrCreateValue(area).Pending.Enqueue(new(
+-                            sourceId, gKind, pos, patchRadius, patchSeconds, BuildMonsterGroundStats(gKind, source.Level)));
++                            sourceId, gKind, pos, patchRadius, patchSeconds, MonsterScaling.Ground(source, BuildMonsterGroundStats(gKind, source.Level))));
+                     break;
+                 }
+             }
+diff --git a/Modules/Core/Game/Monster/AbberathEncounter.cs b/Modules/Core/Game/Monster/AbberathEncounter.cs
+index 873141a..3ecf261 100644
+--- a/Modules/Core/Game/Monster/AbberathEncounter.cs
++++ b/Modules/Core/Game/Monster/AbberathEncounter.cs
+@@ -522,7 +522,7 @@ internal sealed class AbberathEncounter : IEncounter
+                 return;
+             }
+             var (min, max) = Game.Monsters.BaseDamage(source.Variety!, source.Level) ?? (25, 35);
+-            double burnDps = (min + max) * 0.45;
++            double burnDps = (min + max) * 0.45 * MonsterScaling.DamageOf(source);
+             foreach (var p in ActivePlayers(runner).Where(p => p.PlayerLife > 0 && !p.Paused && !Formulas.InGracePeriod(p)))
+             {
+                 var exp = encounter.ExposureFor(p);
+diff --git a/Modules/Core/Game/Monster/Act6To8SideBossPolish.cs b/Modules/Core/Game/Monster/Act6To8SideBossPolish.cs
+index fe887b9..81cce48 100644
+--- a/Modules/Core/Game/Monster/Act6To8SideBossPolish.cs
++++ b/Modules/Core/Game/Monster/Act6To8SideBossPolish.cs
+@@ -579,7 +579,7 @@ internal sealed class Act6To8SideBossPolish : IEncounter
+             if (magma.Count > 0)
+             {
+                 var (min, max) = Game.Monsters.BaseDamage(boss.Variety!, boss.Level) ?? (28, 38);
+-                double burnDps = (min + max) * 0.42;
++                double burnDps = (min + max) * 0.42 * MonsterScaling.DamageOf(boss);
+                 foreach (var p in ActivePlayers(runner).Where(p => p.PlayerLife > 0 && !p.Paused && !Formulas.InGracePeriod(p)))
+                 {
+                     var exp = encounter.ExposureFor(p);
+diff --git a/Modules/Core/Game/Monster/AtlasBossFight.cs b/Modules/Core/Game/Monster/AtlasBossFight.cs
+index b773d8b..b43d294 100644
+--- a/Modules/Core/Game/Monster/AtlasBossFight.cs
++++ b/Modules/Core/Game/Monster/AtlasBossFight.cs
+@@ -358,6 +358,7 @@ abstract class AtlasBossFight
+         double now, Func<(int X, int Y), bool> covers)
+     {
+         exposure.Last = now - 0.5;
++        damagePerSecond = damagePerSecond.Scale(MonsterScaling.DamageOf(boss));
+         return ArenaHazards.Ground(player, exposure, now,
+             (at, _) => covers(at) ? damagePerSecond : DamagePacket.Empty, () => !boss.Dead, affectsMinions: false);
+     }
+diff --git a/Modules/Core/Game/Monster/BossKits.cs b/Modules/Core/Game/Monster/BossKits.cs
+index dc411f0..9336497 100644
+--- a/Modules/Core/Game/Monster/BossKits.cs
++++ b/Modules/Core/Game/Monster/BossKits.cs
+@@ -12,6 +12,7 @@ public static class BossKits
+ {
+     public sealed record AttackWeapon(DamagePacket LocalDamage, int AttackMs, int BaseCritPermyriad, int Range, bool IsMelee);
+ 
++    internal const int BloodSiphonEffect = 12126;
+     internal const int ThrusterEffect = 6916; // IncursionSaucerFlying
+     internal const ushort ThrusterDebuff = 1162; // omnitect_thrusters
+ 
+@@ -1829,7 +1830,7 @@ public static class BossKits
+                     cells, Get(Stat.BaseSkillEffectDuration) / 1000d),
+             };
+         }
+-        if (effect == 12126 && BuffRows.Find("hellscape_blood_drain_debuff") is > 0 and var drain
++        if (effect == BloodSiphonEffect && BuffRows.Find("hellscape_blood_drain_debuff") is > 0 and var drain
+             && Get(Stat.BasePhysicalDamageToDealPerMinute) is > 0 and var drainDamage
+             && Get(Stat.BaseSkillEffectDuration) is > 0 and var drainDuration)
+         {
+diff --git a/Modules/Core/Game/Monster/BrineKing.cs b/Modules/Core/Game/Monster/BrineKing.cs
+index 1ac185a..7d98690 100644
+--- a/Modules/Core/Game/Monster/BrineKing.cs
++++ b/Modules/Core/Game/Monster/BrineKing.cs
+@@ -255,7 +255,7 @@ public static class BrineKing
+         {
+             (id, boss, area) = (objectId, monster, player.Area);
+             wallDps = (NativeMonsterSkillStats(Game.SkillsFor(player), 6361, monster.Level)
+-                ?.GetValueOrDefault(Stat.BaseColdDamageToDealPerMinute) ?? 0) / 60d;
++                ?.GetValueOrDefault(Stat.BaseColdDamageToDealPerMinute) ?? 0) / 60d * MonsterScaling.DamageOf(monster);
+             var placed = CampaignBossHelpers.AreaPlacements(player);
+             var middle = placed.Of(ArenaMiddle).FirstOrDefault();
+             center = middle is null ? boss.Walk.Position(AreaTime(player)) : (middle.X, middle.Y);
+diff --git a/Modules/Core/Game/Monster/CelestialHazards.cs b/Modules/Core/Game/Monster/CelestialHazards.cs
+index eb9c789..7b311bd 100644
+--- a/Modules/Core/Game/Monster/CelestialHazards.cs
++++ b/Modules/Core/Game/Monster/CelestialHazards.cs
+@@ -169,7 +169,7 @@ internal sealed class CelestialHazards(uint casterId, SpawnedMonster caster, Pla
+                     var packet = DamagePacket.Empty;
+                     foreach (int effect in patches.Where(h => now < h.Until && Distance(at, h.At) <= h.Radius).Select(h => h.Effect).Distinct())
+                         packet = packet.Add(Dot(p, effect, caster.Level, minion));
+-                    return packet;
++                    return packet.Scale(MonsterScaling.DamageOf(caster));
+                 }, () => Current);
+             }
+         }
+diff --git a/Modules/Core/Game/Monster/DaressoKaomEncounters.cs b/Modules/Core/Game/Monster/DaressoKaomEncounters.cs
+index 227142f..21d29b5 100644
+--- a/Modules/Core/Game/Monster/DaressoKaomEncounters.cs
++++ b/Modules/Core/Game/Monster/DaressoKaomEncounters.cs
+@@ -376,7 +376,7 @@ public static class DaressoKaomEncounters
+             if (lava.Count > 0)
+             {
+                 var (min, max) = Monsters.BaseDamage(boss.Variety!, boss.Level) ?? (25, 35);
+-                double burnDps = (min + max) * 0.45;
++                double burnDps = (min + max) * 0.45 * MonsterScaling.DamageOf(boss);
+                 foreach (var p in runner.Instance.PlayersSnapshot)
+                 {
+                     if (!ReferenceEquals(p.Instance, runner.Instance) || p.Closed || p.LeavingArea
+@@ -1474,7 +1474,7 @@ public static class DaressoKaomEncounters
+             if (vortexes.Count > 0)
+             {
+                 var (min, max) = Monsters.BaseDamage(boss.Variety!, boss.Level) ?? (25, 35);
+-                double bladeDps = (min + max) * 0.5;
++                double bladeDps = (min + max) * 0.5 * MonsterScaling.DamageOf(boss);
+                 foreach (var p in players)
+                 {
+                     var exp = GroundExposures.GetValue(p, _ => new());
+diff --git a/Modules/Core/Game/Monster/DoedreSewers.cs b/Modules/Core/Game/Monster/DoedreSewers.cs
+index 1f3fe70..be57dd3 100644
+--- a/Modules/Core/Game/Monster/DoedreSewers.cs
++++ b/Modules/Core/Game/Monster/DoedreSewers.cs
+@@ -602,7 +602,7 @@ public static class DoedreSewers
+                 bool InCloud((int X, int Y) at) => hazards.Any(h => h.Kind == 1 && Distance(at, h.Position(now)) <= 9);
+                 bool inside = phase == 1 && p.PlayerLife > 0 && !p.Paused && !InGracePeriod(p) && InCloud(p.Walk.Position(now));
+                 if (inside && now >= e.NextStack) { e.NextStack = now + 1; await Stack(p, 1); }
+-                double raw = cloudDps;
++                double raw = cloudDps * MonsterScaling.DamageOf(boss);
+                 double dps = inside ? raw : 0;
+                 p.Degens.SetRawChaos(e, dps); e.Dps = dps;
+                 if (!p.Paused && !InGracePeriod(p))
+diff --git a/Modules/Core/Game/Monster/GarukhanKiraEncounter.cs b/Modules/Core/Game/Monster/GarukhanKiraEncounter.cs
+index f1f59fd..986ed06 100644
+--- a/Modules/Core/Game/Monster/GarukhanKiraEncounter.cs
++++ b/Modules/Core/Game/Monster/GarukhanKiraEncounter.cs
+@@ -531,7 +531,7 @@ internal sealed class GarukhanKiraEncounter : IEncounter
+             if (!sandstormActive || now < nextStormTick) return;
+             nextStormTick = now + 0.3;
+             var (minDmg, maxDmg) = Game.Monsters.BaseDamage(boss.Variety!, boss.Level) ?? (28, 42);
+-            double stormDps = (minDmg + maxDmg) * 0.55;
++            double stormDps = (minDmg + maxDmg) * 0.55 * MonsterScaling.DamageOf(boss);
+ 
+             foreach (var p in ActivePlayers(runner))
+             {
+diff --git a/Modules/Core/Game/Monster/GeneralAdusBasiliskEncounters.cs b/Modules/Core/Game/Monster/GeneralAdusBasiliskEncounters.cs
+index 517c857..0ddd28d 100644
+--- a/Modules/Core/Game/Monster/GeneralAdusBasiliskEncounters.cs
++++ b/Modules/Core/Game/Monster/GeneralAdusBasiliskEncounters.cs
+@@ -726,7 +726,7 @@ internal sealed class GeneralAdusBasiliskEncounters : IEncounter
+             if (now < nextAcidTick) return;
+             nextAcidTick = now + 0.25;
+             var (minDmg, maxDmg) = Game.Monsters.BaseDamage(boss.Variety!, boss.Level) ?? (25, 40);
+-            double acidDps = (minDmg + maxDmg) * 0.5;
++            double acidDps = (minDmg + maxDmg) * 0.5 * MonsterScaling.DamageOf(boss);
+ 
+             foreach (var p in ActivePlayers(runner))
+             {
+diff --git a/Modules/Core/Game/Monster/GruthkulEncounter.cs b/Modules/Core/Game/Monster/GruthkulEncounter.cs
+index fe81987..9b8761f 100644
+--- a/Modules/Core/Game/Monster/GruthkulEncounter.cs
++++ b/Modules/Core/Game/Monster/GruthkulEncounter.cs
+@@ -413,7 +413,7 @@ internal sealed class GruthkulEncounter : IEncounter
+                 return;
+             }
+             var (min, max) = Game.Monsters.BaseDamage(boss.Variety!, boss.Level) ?? (25, 35);
+-            double dps = (min + max) * 0.42;
++            double dps = (min + max) * 0.42 * MonsterScaling.DamageOf(boss);
+             double upheaval = boss.Effects.OverTime(Game.NativeMonsterStat(
+                 Game.NativeMonsterSkillStats(Game.SkillsFor(runner), 6763, boss.Level),
+                 Stat.DespairBearUpheavalPhysicalDamageToDealPerMinute), DamageType.Physical) / 60d;
+diff --git a/Modules/Core/Game/Monster/HarvestVultureSwarm.cs b/Modules/Core/Game/Monster/HarvestVultureSwarm.cs
+index d6de9b6..fd71710 100644
+--- a/Modules/Core/Game/Monster/HarvestVultureSwarm.cs
++++ b/Modules/Core/Game/Monster/HarvestVultureSwarm.cs
+@@ -37,7 +37,7 @@ internal static class HarvestVultureSwarm
+         double lifetime = ground.GetValueOrDefault(Stat.BaseSkillEffectDuration) / 1000d;
+         var stats = new Dictionary<uint, int> { [Stat.BaseChaosDamageTakenPerMinute] = damage };
+         Task GroundAt(uint _, (int X, int Y) at) => MonsterActionCurrent(player, id, monster, action)
+-            ? PlaceHostileGround(player, id, kind, stats, at, radius, lifetime) : Task.CompletedTask;
++            ? PlaceHostileGround(player, id, kind, MonsterScaling.Ground(monster, stats), at, radius, lifetime) : Task.CompletedTask;
+ 
+         if (!await WaitMonsterActionTime(player, id, monster, action, start + seconds * Release)) return;
+         var direction = GroundSlamWave.Direction(from, aim);
+diff --git a/Modules/Core/Game/Monster/HunterCitadel.cs b/Modules/Core/Game/Monster/HunterCitadel.cs
+index 6d84d2b..ebd3f3f 100644
+--- a/Modules/Core/Game/Monster/HunterCitadel.cs
++++ b/Modules/Core/Game/Monster/HunterCitadel.cs
+@@ -275,7 +275,7 @@ static class HunterCitadel
+                 alone: false, unrisen: false, shape: o => o with { StateMachine = o.StateMachine?.Set("visible", 0) },
+                 owned: (_, m) => { boss = m; Hold(m); }) == 0) return false;
+             var damage = Monsters.BaseDamage(boss.Variety!, level) ?? (1, 1);
+-            double dps = (damage.Min + damage.Max) / 2d;
++            double dps = (damage.Min + damage.Max) / 2d * MonsterScaling.DamageOf(boss);
+             perMinute = (uint)Math.Round(60 * dps);
+             acidDamage = DamagePacket.Empty.Add(DamageType.Chaos, new(dps, dps));
+ 
+diff --git a/Modules/Core/Game/Monster/InnocenceEncounter.Attacks.cs b/Modules/Core/Game/Monster/InnocenceEncounter.Attacks.cs
+index 4b63a64..6c3fec3 100644
+--- a/Modules/Core/Game/Monster/InnocenceEncounter.Attacks.cs
++++ b/Modules/Core/Game/Monster/InnocenceEncounter.Attacks.cs
+@@ -157,8 +157,8 @@ public static partial class InnocenceEncounter
+                     break;
+                 case DivineBeam:
+                     activeBeam = new(gen, now + cast, duration, Math.Atan2(aim.Y - pos.Y, aim.X - pos.X), target,
+-                        stats[Stat.BaseFireDamageToDealPerMinute], stats[Stat.BaseSecondarySkillEffectDuration] / 1000d,
+-                        ArenaHazards.Dot(runner, DivineBeam, boss.Level, minion: true));
++                        (int)Math.Min(int.MaxValue, stats[Stat.BaseFireDamageToDealPerMinute] * MonsterScaling.DamageOf(boss)), stats[Stat.BaseSecondarySkillEffectDuration] / 1000d,
++                        ArenaHazards.Dot(runner, DivineBeam, boss.Level, minion: true).Scale(MonsterScaling.DamageOf(boss)));
+                     activeBeam.SourceId = await BeamSource(runner, pos, activeBeam);
+                     await SpawnTimedEffect(runner, effects, pos, Art + "beam/cuevisual.ao", now + cast,
+                         rotation: (float)(activeBeam.Angle + Math.PI / 2));
+diff --git a/Modules/Core/Game/Monster/KingInMists.Effigies.cs b/Modules/Core/Game/Monster/KingInMists.Effigies.cs
+index ad5bae2..da24726 100644
+--- a/Modules/Core/Game/Monster/KingInMists.Effigies.cs
++++ b/Modules/Core/Game/Monster/KingInMists.Effigies.cs
+@@ -145,7 +145,7 @@ public static partial class KingInMists
+                     U68: Buff.Seconds(ShadowIconDuration - elapsed), Stacks: mark.Stacks));
+             pulses.Add(AddPlayerDebuff(target, ShadowDamageRow, effigy.Id, new Dictionary<uint, int>
+             {
+-                [Stat.BasePhysicalDamageTakenPerMinute] = ShadowSurgeDamagePerMinute(effigy.BaseDamage, mark.Stacks)
++                [Stat.BasePhysicalDamageTakenPerMinute] = ShadowSurgeDamagePerMinute(effigy.BaseDamage * MonsterScaling.DamageOf(effigy.Owner), mark.Stacks)
+             }, ShadowDamageDuration, endsOnDeath: true));
+         }
+         await Task.WhenAll(pulses);
+@@ -164,7 +164,7 @@ public static partial class KingInMists
+         var at = player.Layout.Near((origin.X + 6, origin.Y - 6));
+         bool Current() => ReferenceEquals(player.Instance, instance) && !player.LeavingArea
+             && !player.Closed && !treant.Dead && treant.Life > 0;
+-        int damage = Math.Max(1, (int)Math.Round((treant.Attack?.Damage.AverageTotal ?? 1) * 0.08 * 60));
++        int damage = Math.Max(1, (int)Math.Round((treant.Attack?.Damage.AverageTotal ?? 1) * 0.08 * 60 * MonsterScaling.DamageOf(treant)));
+         var stats = new Dictionary<uint, int>
+         {
+             [Stat.BaseColdDamageTakenPerMinute] = damage,
+diff --git a/Modules/Core/Game/Monster/KingInMists.cs b/Modules/Core/Game/Monster/KingInMists.cs
+index 16460a1..414c416 100644
+--- a/Modules/Core/Game/Monster/KingInMists.cs
++++ b/Modules/Core/Game/Monster/KingInMists.cs
+@@ -2108,7 +2108,7 @@ public static partial class KingInMists
+                 for (int i = 0; i < 3; i++)
+                 {
+                     var at = player.Layout.Near((px + (i - 1) * 7, py + (i % 2 == 0 ? 5 : -5)));
+-                    await PlaceHostileGround(player, fetishId, blood, damage, at, radius, duration);
++                    await PlaceHostileGround(player, fetishId, blood, MonsterScaling.Ground(fetish, damage), at, radius, duration);
+                 }
+             }
+             else
+@@ -2376,7 +2376,7 @@ public static partial class KingInMists
+                     }
+                     if (applied == stacks || maze.Returning.Contains(member) || InGracePeriod(member)) continue;
+                     maze.Travellers[member] = stacks;
+-                    var damage = BranchingAfflictionDamage(native, stacks);
++                    var damage = MonsterScaling.Ground(player.Area.Monsters.GetValueOrDefault(id), BranchingAfflictionDamage(native, stacks));
+                     await HoldPlayerDebuff(member, maze, 0, id, damage);
+                     if (AvailableIn(member, instance) && maze.Travellers.ContainsKey(member))
+                         member.Area.Buffs.Set(member.Id, BuffRows.Spec(BranchingAfflictionRow, id, damage)
+diff --git a/Modules/Core/Game/Monster/KitavaActFive.cs b/Modules/Core/Game/Monster/KitavaActFive.cs
+index 489a6d2..8041b62 100644
+--- a/Modules/Core/Game/Monster/KitavaActFive.cs
++++ b/Modules/Core/Game/Monster/KitavaActFive.cs
+@@ -861,7 +861,7 @@ static class KitavaActFive
+                 var patch = p.PlayerLife > 0 && !p.Paused && !InGracePeriod(p) && stage is 1 or 3
+                     ? patches.FirstOrDefault(g => now >= g.From && Distance(g.At, p.Walk.Position(now)) <= g.Radius) : null;
+                 double dps = patch is null || p.Immune || PlayerImmunities(p).Contains(DamageType.Physical) ? 0
+-                    : Stat(c, patch.Effect, body.Level, global::Stat.BasePhysicalDamageToDealPerMinute) / 60d;
++                    : Stat(c, patch.Effect, body.Level, global::Stat.BasePhysicalDamageToDealPerMinute) / 60d * MonsterScaling.DamageOf(body);
+                 p.Degens.Set(e, DamageType.Physical, dps); e.Dps = dps;
+                 if (stage is 1 or 3)
+                     ApplyCampaignMinionGroundLocked(p, now, seconds, DamageType.Physical, RateAt, carry,
+@@ -871,7 +871,7 @@ static class KitavaActFive
+                 {
+                     var ground = patches.FirstOrDefault(h => now >= h.From && Distance(h.At, at) <= h.Radius);
+                     if (ground is null) return 0;
+-                    double rate = Stat(c, ground.Effect, body.Level, global::Stat.BasePhysicalDamageToDealPerMinute) / 60d;
++                    double rate = Stat(c, ground.Effect, body.Level, global::Stat.BasePhysicalDamageToDealPerMinute) / 60d * MonsterScaling.DamageOf(body);
+                     return rate * Math.Max(0, 1 + Stat(c, ground.Effect, body.Level,
+                         global::Stat.MonsterPenaltyAgainstMinionsDamagePlusPctFinalVsPlayerMinions) / 100d);
+                 }
+diff --git a/Modules/Core/Game/Monster/KitavaActTen.Combat.cs b/Modules/Core/Game/Monster/KitavaActTen.Combat.cs
+index 318931f..64b85e0 100644
+--- a/Modules/Core/Game/Monster/KitavaActTen.Combat.cs
++++ b/Modules/Core/Game/Monster/KitavaActTen.Combat.cs
+@@ -216,8 +216,8 @@ static partial class KitavaActTen
+             foreach (var p in Present.ToArray())
+                 {
+                     bool Active((int X, int Y) at, Patch g) => stage is 2 or 3 or 4 && now >= g.From && Distance(at, g.At) <= g.Radius;
+-                    double Dps(Patch g) => g.Type == DamageType.Physical ? Stat(c, g.Effect, body.Level, global::Stat.BasePhysicalDamageToDealPerMinute) / 60d
+-                        : Math.Max(0, Stat(c, g.Effect, body.Level, global::Stat.BaseFireDamageToDealPerMinute) / 60d);
++                    double Dps(Patch g) => MonsterScaling.DamageOf(body) * (g.Type == DamageType.Physical ? Stat(c, g.Effect, body.Level, global::Stat.BasePhysicalDamageToDealPerMinute) / 60d
++                        : Math.Max(0, Stat(c, g.Effect, body.Level, global::Stat.BaseFireDamageToDealPerMinute) / 60d));
+                     var e = Exposures.GetValue(p, _ => new());
+                     double physical = 0, fire = 0;
+                     if (p.PlayerLife > 0 && !p.Paused && !p.Immune && !InGracePeriod(p))
+diff --git a/Modules/Core/Game/Monster/MaligaroSanctumEncounter.cs b/Modules/Core/Game/Monster/MaligaroSanctumEncounter.cs
+index f809fbe..909e781 100644
+--- a/Modules/Core/Game/Monster/MaligaroSanctumEncounter.cs
++++ b/Modules/Core/Game/Monster/MaligaroSanctumEncounter.cs
+@@ -639,7 +639,7 @@ internal sealed class MaligaroSanctumEncounter : IEncounter
+                 return;
+             }
+             var (min, max) = Game.Monsters.BaseDamage(source.Variety!, source.Level) ?? (25, 35);
+-            double dps = (min + max) * 0.45;
++            double dps = (min + max) * 0.45 * MonsterScaling.DamageOf(source);
+             foreach (var p in ActivePlayers(runner).Where(p => p.PlayerLife > 0 && !p.Paused && !Formulas.InGracePeriod(p)))
+             {
+                 var exp = encounter.ExposureFor(p);
+diff --git a/Modules/Core/Game/Monster/MemoryBossFights.cs b/Modules/Core/Game/Monster/MemoryBossFights.cs
+index 8aa9a2c..a5273a8 100644
+--- a/Modules/Core/Game/Monster/MemoryBossFights.cs
++++ b/Modules/Core/Game/Monster/MemoryBossFights.cs
+@@ -1706,7 +1706,7 @@ sealed class DreadFight(uint id, SpawnedMonster boss, Player player) : MemoryBos
+         var perSecond = AtlasBosses.DamageOverTime(player, AtlasBosses.DreadChaosOrbGroundEffect, boss.Level);
+         if (GroundKindOf("CausticCloud", OrbGroundArt) is { ArtCells: > 0 } ground)
+             await PlaceHostileGround(player, id, ground,
+-                new Dictionary<uint, int> { [Stat.BaseChaosDamageTakenPerMinute] = (int)Math.Round(perSecond[DamageType.Chaos].Max * 60) },
++                new Dictionary<uint, int> { [Stat.BaseChaosDamageTakenPerMinute] = (int)Math.Round(perSecond[DamageType.Chaos].Max * 60 * MonsterScaling.DamageOf(boss)) },
+                 // Twice the size it had: live it is at least twice as big (2026-12-10).
+                 at, ground.ArtCells * 0.75 * OrbGroundSizeFactor, Uber ? UberGroundSeconds : OrbGroundSeconds);
+     }
+diff --git a/Modules/Core/Game/Monster/Mods/AstralDaemon.cs b/Modules/Core/Game/Monster/Mods/AstralDaemon.cs
+index 5118ce8..59c6efe 100644
+--- a/Modules/Core/Game/Monster/Mods/AstralDaemon.cs
++++ b/Modules/Core/Game/Monster/Mods/AstralDaemon.cs
+@@ -160,6 +160,7 @@ public static partial class Game
+     /// Chains: Grasping Vines stacks, which slow movement and break by moving.</summary>
+     static async Task AstralHit(Player runner, SpawnedMonster boss, (int X, int Y) at, double radius, DamagePacket packet, int chains)
+     {
++        packet = packet.Scale(MonsterScaling.DamageOf(boss));
+         var victims = runner.Frames.Players().Where(p => !p.Closed && !p.LeavingArea && ReferenceEquals(p.Instance, runner.Instance)
+             && ReferenceEquals(p.Area, runner.Area) && p.Connection.PlayerSent && p.PlayerLife > 0
+             && AstralDistance(p.Walk.Position(AreaTime(p)), at) <= radius).ToArray();
+diff --git a/Modules/Core/Game/Monster/Mods/EssenceGroundZones.cs b/Modules/Core/Game/Monster/Mods/EssenceGroundZones.cs
+index de1ff0b..f131513 100644
+--- a/Modules/Core/Game/Monster/Mods/EssenceGroundZones.cs
++++ b/Modules/Core/Game/Monster/Mods/EssenceGroundZones.cs
+@@ -101,7 +101,7 @@ public static partial class MapEssences
+             bool burning = dot[DamageType.Fire].Max > 0;
+             if (!dot.IsZero)
+                 dot = MonsterDamageSuppressed(source, now) ? DamagePacket.Empty
+-                    : dot.Scale(Math.Max(0, 1 - MistyReflectionDamageTaken(source, now) / 100d));
++                    : dot.Scale(Math.Max(0, 1 - MistyReflectionDamageTaken(source, now) / 100d) * MonsterScaling.DamageOf(source));
+             zones.Add(new(spot, radius, now + duration, id, dot, burning, ailment, ailmentMagnitude));
+         }
+         if (evicted != 0) RemoveEffect(conn, evicted);
+diff --git a/Modules/Core/Game/Monster/Mods/EssenceMisery.cs b/Modules/Core/Game/Monster/Mods/EssenceMisery.cs
+index 80b1655..7371052 100644
+--- a/Modules/Core/Game/Monster/Mods/EssenceMisery.cs
++++ b/Modules/Core/Game/Monster/Mods/EssenceMisery.cs
+@@ -128,6 +128,9 @@ public static partial class MapEssences
+     static void ChaosDegen(Player source, (int X, int Y) at, double range, SpecialSpell spell)
+         => ApplyMiseryNear(source, at, range, spell, 1);
+ 
++    static SpecialSpell Scaled(SpawnedMonster monster, SpecialSpell spell) =>
++        MonsterScaling.DamageOf(monster) is var scale and not 1 ? spell with { Dps = spell.Dps * scale } : spell;
++
+     static void ApplyMiseryNear(Player source, (int X, int Y) at, double range, SpecialSpell spell, int stacks)
+     {
+         if (spell.Dps <= 0) return;
+@@ -144,7 +147,7 @@ public static partial class MapEssences
+         CastState? state;
+         lock (casts) casts.TryGetValue(attacker.ObjectId, out state);
+         if (state?.Spells.FirstOrDefault(s => s.Kind == "chaos") is { } spell)
+-            ApplyMiseryStacks(target, spell, 1);
++            ApplyMiseryStacks(target, Scaled(attacker, spell), 1);
+     }
+ 
+     static void ApplyMiseryStacks(Player conn, SpecialSpell spell, int stacks)
+diff --git a/Modules/Core/Game/Monster/Mods/EssenceRage.cs b/Modules/Core/Game/Monster/Mods/EssenceRage.cs
+index 5121588..a98cee0 100644
+--- a/Modules/Core/Game/Monster/Mods/EssenceRage.cs
++++ b/Modules/Core/Game/Monster/Mods/EssenceRage.cs
+@@ -27,7 +27,7 @@ public static partial class MapEssences
+     {
+         if (!Areas.TryGetValue(conn.Instance, out var area)) return Task.CompletedTask;
+         var catalog = SkillsFor(conn);
+-        var damage = catalog.HitDamage(spell.Effect, monster.Level);
++        var damage = catalog.HitDamage(spell.Effect, monster.Level).Scale(MonsterScaling.DamageOf(monster));
+         if (damage.IsZero) return Task.CompletedTask;
+         var stats = catalog.EffectStats(spell.Effect, catalog.MaxLevelAt(spell.Effect, monster.Level)).ToDictionary(s => s.Item1, s => s.Item2);
+         int Get(uint key) => stats.GetValueOrDefault(key);
+diff --git a/Modules/Core/Game/Monster/Mods/EssenceSpells.cs b/Modules/Core/Game/Monster/Mods/EssenceSpells.cs
+index 952051a..ce8b8ca 100644
+--- a/Modules/Core/Game/Monster/Mods/EssenceSpells.cs
++++ b/Modules/Core/Game/Monster/Mods/EssenceSpells.cs
+@@ -265,7 +265,7 @@ public static partial class MapEssences
+                 for (int i = 0; i < pulses && !Stopped(); i++)
+                 {
+                     // The aura follows the rare: with its AI no longer held it may walk through the pulse window.
+-                    ChaosDegen(conn, monster.Walk.Position(AreaTime(conn)), PulseRadius, spell);
++                    ChaosDegen(conn, monster.Walk.Position(AreaTime(conn)), PulseRadius, Scaled(monster, spell));
+                     if (i + 1 < pulses)
+                     {
+                         await AreaDelay(conn, gap);
+diff --git a/Modules/Core/Game/Monster/Mods/EssenceSuffering.cs b/Modules/Core/Game/Monster/Mods/EssenceSuffering.cs
+index bb021fa..7a000e4 100644
+--- a/Modules/Core/Game/Monster/Mods/EssenceSuffering.cs
++++ b/Modules/Core/Game/Monster/Mods/EssenceSuffering.cs
+@@ -21,7 +21,7 @@ public static partial class MapEssences
+         double windup = Math.Max(.5, Get(Stat.BaseSecondarySkillEffectDuration) / 1000.0);
+         double exposureSeconds = Math.Max(1, Get(Stat.BaseSkillEffectDuration) / 1000.0);
+         int exposure = Get(Stat.BaseColdDamageResistancePct);
+-        var damage = catalog.HitDamage(spell.Effect, monster.Level);
++        var damage = catalog.HitDamage(spell.Effect, monster.Level).Scale(MonsterScaling.DamageOf(monster));
+         var at = target.Walk.Position(AreaTime(target));
+         uint crystal = SpawnEffect(conn, at, FrostBombCrystalArt, 2f);
+         await AreaDelay(conn, windup);
+diff --git a/Modules/Core/Game/Monster/Mods/MonsterAuras.cs b/Modules/Core/Game/Monster/Mods/MonsterAuras.cs
+index abe0bae..904230e 100644
+--- a/Modules/Core/Game/Monster/Mods/MonsterAuras.cs
++++ b/Modules/Core/Game/Monster/Mods/MonsterAuras.cs
+@@ -1079,7 +1079,7 @@ public static partial class Game
+             player.Area.Life.Changed(player);
+         }
+         // Lightning degeneration routed through Player.Degens so recovery, ES, Petrified Blood and PlayerDied all apply.
+-        double baseDps = (Monsters.BaseDamage(source.Level) ?? 10) * 1.5;
++        double baseDps = (Monsters.BaseDamage(source.Level) ?? 10) * 1.5 * MonsterScaling.DamageOf(source);
+         double mitigated = baseDps * DamageModel.Mitigate(1.0, DamageTakenResistance(player, DamageType.Lightning), MaxResistance(player, DamageType.Lightning))
+             * PlayerAilmentDamageTakenFactor(player, now, 0);
+         if (mitigated != exp.SiphonDps)
+diff --git a/Modules/Core/Game/Monster/Mods/MonsterModsGroundsAndMarks.cs b/Modules/Core/Game/Monster/Mods/MonsterModsGroundsAndMarks.cs
+index 6c60124..2169746 100644
+--- a/Modules/Core/Game/Monster/Mods/MonsterModsGroundsAndMarks.cs
++++ b/Modules/Core/Game/Monster/Mods/MonsterModsGroundsAndMarks.cs
+@@ -169,7 +169,7 @@ public static partial class Game
+         DeathGroundReceipts.Add(dead, new object());
+         if (kind != MonsterGroundEffectKind.None)
+             PendingMonsterGrounds.GetOrCreateValue(area).Pending.Enqueue(new(
+-                id, kind, at, MonsterDeathGroundRadius, MonsterDeathGroundDuration, BuildMonsterGroundStats(kind, dead.Level)));
++                id, kind, at, MonsterDeathGroundRadius, MonsterDeathGroundDuration, MonsterScaling.Ground(dead, BuildMonsterGroundStats(kind, dead.Level))));
+         if (consecrates) QueueMonsterConsecration(area, id, at);
+         return true;
+     }
+@@ -214,7 +214,7 @@ public static partial class Game
+             state.NextAt = now + MonsterTrailCooldownSeconds;
+ 
+             PendingMonsterGrounds.GetOrCreateValue(area).Pending.Enqueue(new(
+-                id, state.Kind, at, MonsterTrailGroundRadius, MonsterTrailGroundDuration, BuildMonsterGroundStats(state.Kind, m.Level)));
++                id, state.Kind, at, MonsterTrailGroundRadius, MonsterTrailGroundDuration, MonsterScaling.Ground(m, BuildMonsterGroundStats(state.Kind, m.Level))));
+             queued++;
+         }
+         return queued;
+diff --git a/Modules/Core/Game/Monster/MonsterDirectedAttacks.cs b/Modules/Core/Game/Monster/MonsterDirectedAttacks.cs
+index 74ea6cd..bdad787 100644
+--- a/Modules/Core/Game/Monster/MonsterDirectedAttacks.cs
++++ b/Modules/Core/Game/Monster/MonsterDirectedAttacks.cs
+@@ -96,7 +96,7 @@ internal static class MonsterDirectedAttacks
+             return projection >= 0 && projection <= length && Math.Abs(direction.X * y - direction.Y * x) <= halfWidth;
+         }
+ 
+-        double perSecond = stats.GetValueOrDefault(Stat.BasePhysicalDamageToDealPerMinute) / 60d;
++        double perSecond = stats.GetValueOrDefault(Stat.BasePhysicalDamageToDealPerMinute) / 60d * MonsterScaling.DamageOf(monster);
+         var dot = DamagePacket.Of(DamageType.Physical, perSecond, perSecond);
+         var exposures = new Dictionary<uint, ArenaHazards.Exposure>();
+         var contacts = new Dictionary<uint, double>();
+diff --git a/Modules/Core/Game/Monster/MonsterKits.cs b/Modules/Core/Game/Monster/MonsterKits.cs
+index a892552..af20243 100644
+--- a/Modules/Core/Game/Monster/MonsterKits.cs
++++ b/Modules/Core/Game/Monster/MonsterKits.cs
+@@ -1015,7 +1015,7 @@ public static class MonsterKits
+             && m.Effects[Stat.MonsterGroundEffectOnDeathBaseDurationMs] is > 0 and var fireMs
+             && GroundKindOf("Fire") is { } fireGround && m.Attack is { } baseAttack)
+         {
+-            int damagePerMinute = (int)Math.Clamp(baseAttack.Damage.MaxTotal * rate / 100, 0, int.MaxValue);
++            int damagePerMinute = (int)Math.Clamp(baseAttack.Damage.MaxTotal * rate / 100 * MonsterScaling.DamageOf(m), 0, int.MaxValue);
+             if (damagePerMinute > 0)
+                 await PlaceHostileGround(player, id, fireGround,
+                     new Dictionary<uint, int> { [Stat.BaseFireDamageTakenPerMinute] = damagePerMinute },
+@@ -1092,7 +1092,7 @@ public static class MonsterKits
+                     // One shared patch per corpse, including replay for players returning to the area.
+                     if (GroundKindOf(pool.Type, pool.ArtVariation) is { } blood)
+                         await PlaceHostileGroundBatch(player, [(blood, MonsterDamageSuppressed(m, AreaTime(player))
+-                            ? EmptyStats : pool.Stats, at, scaledRadius)], pool.Seconds);
++                            ? EmptyStats : MonsterScaling.Ground(m, pool.Stats), at, scaledRadius)], pool.Seconds);
+                     continue;
+                 }
+                 if (spec.Effect == IcebearerDeathTrigger && spec.Ground is { } cloud)
+diff --git a/Modules/Core/Game/Monster/MonsterSkills.cs b/Modules/Core/Game/Monster/MonsterSkills.cs
+index 547ee60..1f21ed2 100644
+--- a/Modules/Core/Game/Monster/MonsterSkills.cs
++++ b/Modules/Core/Game/Monster/MonsterSkills.cs
+@@ -1528,7 +1528,8 @@ public static partial class MonsterSkills
+ 
+         async Task Place(GroundKind kind, uint damageStat, int damage)
+         {
+-            var groundStats = new Dictionary<uint, int> { [damageStat] = damage };
++            var groundStats = MonsterScaling.Ground(player.Area.Monsters.GetValueOrDefault(id),
++                new Dictionary<uint, int> { [damageStat] = damage });
+             foreach (var peer in player.Frames.Players())
+                 if (ReferenceEquals(peer.Instance, instance) && !peer.Closed && !peer.LeavingArea)
+                     await PlaceHostileGround(peer, id, kind, groundStats, from, kind.ArtCells, seconds, trailEnd: to);
+diff --git a/Modules/Core/Game/Monster/PlaguewingBannonEncounter.cs b/Modules/Core/Game/Monster/PlaguewingBannonEncounter.cs
+index d0ffe3f..6ce8b8e 100644
+--- a/Modules/Core/Game/Monster/PlaguewingBannonEncounter.cs
++++ b/Modules/Core/Game/Monster/PlaguewingBannonEncounter.cs
+@@ -432,7 +432,7 @@ internal sealed class PlaguewingBannonEncounter : IEncounter
+             if (now < nextPoolTick) return;
+             nextPoolTick = now + 0.25;
+             var (minDmg, maxDmg) = Game.Monsters.BaseDamage(boss.Variety!, boss.Level) ?? (30, 46);
+-            double chaosDps = (minDmg + maxDmg) * 0.55;
++            double chaosDps = (minDmg + maxDmg) * 0.55 * MonsterScaling.DamageOf(boss);
+ 
+             foreach (var p in ActivePlayers(runner))
+             {
+diff --git a/Modules/Core/Game/Monster/RalakeshEncounter.cs b/Modules/Core/Game/Monster/RalakeshEncounter.cs
+index b5d9512..e2954ac 100644
+--- a/Modules/Core/Game/Monster/RalakeshEncounter.cs
++++ b/Modules/Core/Game/Monster/RalakeshEncounter.cs
+@@ -729,7 +729,7 @@ internal sealed class RalakeshEncounter : IEncounter
+                 return;
+             }
+             var (min, max) = Game.Monsters.BaseDamage(boss.Variety!, boss.Level) ?? (25, 35);
+-            double dps = (min + max) * 0.4;
++            double dps = (min + max) * 0.4 * MonsterScaling.DamageOf(boss);
+             foreach (var p in ActivePlayers(runner).Where(p => p.PlayerLife > 0 && !p.Paused && !Formulas.InGracePeriod(p)))
+             {
+                 var exp = encounter.ExposureFor(p);
+diff --git a/Modules/Core/Game/Monster/RyslathaEncounter.cs b/Modules/Core/Game/Monster/RyslathaEncounter.cs
+index cc82dc3..41a0e79 100644
+--- a/Modules/Core/Game/Monster/RyslathaEncounter.cs
++++ b/Modules/Core/Game/Monster/RyslathaEncounter.cs
+@@ -283,7 +283,7 @@ public sealed partial class RyslathaEncounter : IEncounter
+                 return;
+             }
+             var (min, max) = Game.Monsters.BaseDamage(boss.Variety!, boss.Level) ?? (22, 32);
+-            double chaosDps = (min + max) * 0.42;
++            double chaosDps = (min + max) * 0.42 * MonsterScaling.DamageOf(boss);
+             foreach (var p in ActivePlayers(runner).Where(p => p.PlayerLife > 0 && !p.Paused && !Formulas.InGracePeriod(p)))
+             {
+                 var exp = encounter.ExposureFor(p);
+diff --git a/Modules/Core/Game/Monster/SawBlades.cs b/Modules/Core/Game/Monster/SawBlades.cs
+index 034e837..56bf1ec 100644
+--- a/Modules/Core/Game/Monster/SawBlades.cs
++++ b/Modules/Core/Game/Monster/SawBlades.cs
+@@ -137,7 +137,7 @@ public static class SawBlades
+                 { Team = 1, Scale = (float)(radius / Math.Max(.1, kind.ArtCells)) }.Blob()), log,
+             still: still, afterCreation: () => [InstanceProtocol.EnterWakeZone(art)]) || still is not null && !still()) return false;
+         var ground = new BladeGround(art, at.X, at.Y, radius, now + seconds,
+-            native.GetValueOrDefault(Stat.BasePhysicalDamageToDealPerMinute) / 60d);
++            native.GetValueOrDefault(Stat.BasePhysicalDamageToDealPerMinute) / 60d * MonsterScaling.DamageOf(source));
+         if (sync is null) grounds.Add(ground);
+         else lock (sync) grounds.Add(ground);
+         created?.Invoke(ground);
+diff --git a/Modules/Core/Game/Monster/ShakariEncounter.cs b/Modules/Core/Game/Monster/ShakariEncounter.cs
+index 1682685..353d899 100644
+--- a/Modules/Core/Game/Monster/ShakariEncounter.cs
++++ b/Modules/Core/Game/Monster/ShakariEncounter.cs
+@@ -583,7 +583,7 @@ internal sealed class ShakariEncounter : IEncounter
+             if (activeBoss.Monster is null) return;
+ 
+             var (minDmg, maxDmg) = Game.Monsters.BaseDamage(activeBoss.Monster.Variety!, activeBoss.Monster.Level) ?? (25, 40);
+-            double baseDps = (minDmg + maxDmg) * 0.55;
++            double baseDps = (minDmg + maxDmg) * 0.55 * MonsterScaling.DamageOf(activeBoss.Monster);
+ 
+             foreach (var p in ActivePlayers(runner))
+             {
+diff --git a/Modules/Core/Game/Monster/ShaperFight.cs b/Modules/Core/Game/Monster/ShaperFight.cs
+index 3a8712e..083d52e 100644
+--- a/Modules/Core/Game/Monster/ShaperFight.cs
++++ b/Modules/Core/Game/Monster/ShaperFight.cs
+@@ -720,7 +720,7 @@ sealed partial class ShaperFight(uint id, SpawnedMonster boss, Player player) :
+         await CampaignBossHelpers.RetireMonsters(player, [ball.Id]);
+         if (boss.Dead) return;
+         var perSecond = AtlasBosses.DamageOverTime(player, VortexGroundEffect, boss.Level);
+-        int perMinute = (int)Math.Round(perSecond[DamageType.Cold].Max * 60);
++        int perMinute = (int)Math.Round(perSecond[DamageType.Cold].Max * 60 * MonsterScaling.DamageOf(boss));
+         if (GroundKindOf("Maelstorm", VortexArtVariation) is not { } ground)
+         {
+             Console.WriteLine($"[gateway] {Name} 0x{id:x} vortex: no Maelstorm ground kind");
+diff --git a/Modules/Core/Game/Monster/Sirus.Damage.cs b/Modules/Core/Game/Monster/Sirus.Damage.cs
+index 744710c..eb98ffb 100644
+--- a/Modules/Core/Game/Monster/Sirus.Damage.cs
++++ b/Modules/Core/Game/Monster/Sirus.Damage.cs
+@@ -63,7 +63,7 @@ static partial class Sirus
+                 packet = packet.Add(Dot(c, Uber(c) ? 10974 : 10973, minion));
+             var burn = patches.FirstOrDefault(g => g.Covers(at, now));
+             if (burn is not null) packet = packet.Add(Dot(c, burn.Effect, minion));
+-            return packet;
++            return packet.Scale(MonsterScaling.DamageOf(body));
+         }
+ 
+         async Task GroundDamage(Player p, double now, double seconds)
+diff --git a/Modules/Core/Game/Monster/TolmanEncounter.cs b/Modules/Core/Game/Monster/TolmanEncounter.cs
+index 145dd37..6355eb7 100644
+--- a/Modules/Core/Game/Monster/TolmanEncounter.cs
++++ b/Modules/Core/Game/Monster/TolmanEncounter.cs
+@@ -429,7 +429,7 @@ internal sealed class TolmanEncounter : IEncounter
+                 return;
+             }
+             var (min, max) = Game.Monsters.BaseDamage(tolman.Variety!, tolman.Level) ?? (28, 38);
+-            double dps = (min + max) * 0.42;
++            double dps = (min + max) * 0.42 * MonsterScaling.DamageOf(tolman);
+             foreach (var p in ActivePlayers(runner).Where(p => p.PlayerLife > 0 && !p.Paused && !Formulas.InGracePeriod(p)))
+             {
+                 var exp = encounter.ExposureFor(p);
+diff --git a/Modules/Core/Game/Monster/VaalOversoul.cs b/Modules/Core/Game/Monster/VaalOversoul.cs
+index 22b0761..eeac6e2 100644
+--- a/Modules/Core/Game/Monster/VaalOversoul.cs
++++ b/Modules/Core/Game/Monster/VaalOversoul.cs
+@@ -558,7 +558,7 @@ public static partial class VaalOversoul
+                 {
+                     var exposure = Exposures.GetValue(p, _ => new());
+                     double dps = inside && !PlayerImmunities(p).Contains(DamageType.Cold)
+-                        ? Stat(p, Cold, boss.Level, global::Stat.BaseColdDamageToDealPerMinute) / 60d * (1 - Math.Min(MaxResistance(p, DamageType.Cold), Resistance(p, DamageType.Cold)) / 100d) : 0;
++                        ? Stat(p, Cold, boss.Level, global::Stat.BaseColdDamageToDealPerMinute) / 60d * MonsterScaling.DamageOf(boss) * (1 - Math.Min(MaxResistance(p, DamageType.Cold), Resistance(p, DamageType.Cold)) / 100d) : 0;
+                     p.Degens.Set(exposure, DamageType.Cold, dps); exposure.Dps = dps;
+                 }
+                 if (inside)
+@@ -568,7 +568,7 @@ public static partial class VaalOversoul
+                     ApplyPlayerAilmentsLocked(p, now, ailments =>
+                         ailments.Inflict(PlayerElementalAilments.Kind.Chill, 30, .5, now, defences, p.IncomingHitRandom));
+                 }
+-                if (!vessel) VaalGroundMinionsLocked(p, now, Stat(p, Cold, boss.Level, global::Stat.BaseColdDamageToDealPerMinute) / 60d,
++                if (!vessel) VaalGroundMinionsLocked(p, now, Stat(p, Cold, boss.Level, global::Stat.BaseColdDamageToDealPerMinute) / 60d * MonsterScaling.DamageOf(boss),
+                     at => cold.Any(patch => Distance(patch.At, at) <= 7.5), minionDotCarry);
+             }
+             await Task.CompletedTask;
+diff --git a/Modules/Core/Game/Monster/VilentaEncounter.cs b/Modules/Core/Game/Monster/VilentaEncounter.cs
+index f10c1b9..b2fd581 100644
+--- a/Modules/Core/Game/Monster/VilentaEncounter.cs
++++ b/Modules/Core/Game/Monster/VilentaEncounter.cs
+@@ -595,7 +595,7 @@ internal sealed class VilentaEncounter : IEncounter
+             if (now < nextGasTick) return;
+             nextGasTick = now + 0.25;
+             var (minDmg, maxDmg) = Game.Monsters.BaseDamage(boss.Variety!, boss.Level) ?? (32, 48);
+-            double gasDps = (minDmg + maxDmg) * 0.5;
++            double gasDps = (minDmg + maxDmg) * 0.5 * MonsterScaling.DamageOf(boss);
+ 
+             foreach (var p in ActivePlayers(runner))
+             {
+diff --git a/Modules/Core/Game/Monster/YugulHazards.cs b/Modules/Core/Game/Monster/YugulHazards.cs
+index 2ccfddf..c56674d 100644
+--- a/Modules/Core/Game/Monster/YugulHazards.cs
++++ b/Modules/Core/Game/Monster/YugulHazards.cs
+@@ -178,7 +178,7 @@ internal sealed class YugulHazards(uint bossId, SpawnedMonster boss, Player owne
+                 ApplyPlayerAilmentsLocked(p, now, a => a.Inflict(PlayerElementalAilments.Kind.Chill, 30, .5, now, defences, p.IncomingHitRandom));
+             }
+             var baseDamage = Monsters.BaseDamage(boss.Variety!, boss.Level) ?? (1, 1);
+-            double perOrb = (baseDamage.Item1 + baseDamage.Item2) * .25;
++            double perOrb = (baseDamage.Item1 + baseDamage.Item2) * .25 * MonsterScaling.DamageOf(boss);
+             int fear = p.PlayerLife > 0 && !InGracePeriod(p) ? Fears(p.Walk.Position(now)) : 0;
+             if (fear != e.FearValue)
+             {
+diff --git a/Modules/Core/Game/Projectile/ProjectileHostile.cs b/Modules/Core/Game/Projectile/ProjectileHostile.cs
+index c892437..57dbf6a 100644
+--- a/Modules/Core/Game/Projectile/ProjectileHostile.cs
++++ b/Modules/Core/Game/Projectile/ProjectileHostile.cs
+@@ -584,7 +584,7 @@ public static partial class Game
+             if (fireDamage > 0)
+                 profile = LeaveGroundDuringFlight(profile, fire.ArtCells, at =>
+                     CurrentGameWork && session.Active && !player.LeavingArea && player.PendingTransfer is null
+-                        ? PlaceHostileGround(player, id, fire, groundStats, at, fire.ArtCells, fireMs / 1000d)
++                        ? PlaceHostileGround(player, id, fire, MonsterScaling.Ground(m, groundStats), at, fire.ArtCells, fireMs / 1000d)
+                         : Task.CompletedTask);
+         }
+         bool pipeSpark = IsIncursionPipe(m.Variety) && nativeEffect == IncursionPipeSpark;
+@@ -598,7 +598,7 @@ public static partial class Game
+             var stats = new Dictionary<uint, int> { [Stat.BaseChaosDamageTakenPerMinute] = causticDamage };
+             profile = LeaveGroundDuringFlight(profile, causticRadius, at =>
+                 session.Active && MonsterPresent(player, id, m) && !m.ScriptHeld && !m.EntranceGrace
+-                    ? PlaceHostileGround(player, id, causticTrail, stats, at, causticRadius, causticMs / 1000d)
++                    ? PlaceHostileGround(player, id, causticTrail, MonsterScaling.Ground(m, stats), at, causticRadius, causticMs / 1000d)
+                     : Task.CompletedTask);
+         }
+         bool skeletonSpark = m.Variety?.Row == 2445 && nativeEffect == 925;
+diff --git a/Modules/Core/Game/World/Machinarium.cs b/Modules/Core/Game/World/Machinarium.cs
+index 37d5cac..5b6d8a2 100644
+--- a/Modules/Core/Game/World/Machinarium.cs
++++ b/Modules/Core/Game/World/Machinarium.cs
+@@ -474,7 +474,7 @@ public static class Machinarium
+             {
+                 1 => (GroundKindOf("Fire"), new Dictionary<uint, int>
+                 {
+-                    [Stat.BaseFireDamageTakenPerMinute] = (int)Math.Min(int.MaxValue, 60 * 0.4 * BossAverageDamage(boss)),
++                    [Stat.BaseFireDamageTakenPerMinute] = (int)Math.Min(int.MaxValue, 60 * 0.4 * BossAverageDamage(boss) * MonsterScaling.DamageOf(boss)),
+                 }),
+                 2 => (GroundKindOf("Ice"), new Dictionary<uint, int> { [Stat.ActionSpeedMinusPctFromChill] = 30 }),
+                 _ => (GroundKindOf("Lightning"), new Dictionary<uint, int> { [Stat.BaseDamageTakenPlusPctFromShock] = 20 }),
+diff --git a/Modules/Core/Game/World/MapBeyond.cs b/Modules/Core/Game/World/MapBeyond.cs
+index 0a182c5..1987940 100644
+--- a/Modules/Core/Game/World/MapBeyond.cs
++++ b/Modules/Core/Game/World/MapBeyond.cs
+@@ -594,7 +594,7 @@ public static partial class MapBeyond
+                 [Stat.BaseChaosDamageTakenPerMinute] = ActorScale.Saturate(60L * dps),
+             };
+             // The map stat specifies damage. Use the red ground's native art radius and Desecrate's base duration.
+-            await PlaceHostileGround(player, id, ground, stats, demon.SpawnAnchor, ground.ArtCells, 4);
++            await PlaceHostileGround(player, id, ground, MonsterScaling.Ground(demon, stats), demon.SpawnAnchor, ground.ArtCells, 4);
+         }
+         return id;
+     }
+diff --git a/Modules/Core/Game/World/MapHarbinger.Skills.cs b/Modules/Core/Game/World/MapHarbinger.Skills.cs
+index 7ed50a7..4f82993 100644
+--- a/Modules/Core/Game/World/MapHarbinger.Skills.cs
++++ b/Modules/Core/Game/World/MapHarbinger.Skills.cs
+@@ -296,7 +296,8 @@ public static partial class MapHarbinger
+ 
+                 await SendActorSkillAction(player, actorId, skill.SkillId, dest);
+                 double duration = Raw(Stat.BaseSkillEffectDuration) is int ms and > 0 ? ms / 1000.0 : 5.0;
+-                double dps = Raw(Stat.BaseFireDamageToDealPerMinute) * native.Multiplier / 60.0;
++                double dps = Raw(Stat.BaseFireDamageToDealPerMinute) * native.Multiplier / 60.0
++                    * MonsterScaling.DamageOf(player.Area.Monsters.GetValueOrDefault(actorId));
+                 (int X, int Y) groundAt = canWarp ? pos : target;
+                 if (dps > 0)
+                 {
+@@ -511,7 +512,8 @@ public static partial class MapHarbinger
+             {
+                 await SendActorSkillAction(player, actorId, skill.SkillId, pos);
+                 double duration = Raw(Stat.BaseSkillEffectDuration) is int ms and > 0 ? ms / 1000.0 : 4.0;
+-                double dps = Raw(Stat.BaseFireDamageToDealPerMinute) * native.Multiplier / 60.0;
++                double dps = Raw(Stat.BaseFireDamageToDealPerMinute) * native.Multiplier / 60.0
++                    * MonsterScaling.DamageOf(player.Area.Monsters.GetValueOrDefault(actorId));
+                 var center = h.Minions.Count > 0 ? ActorPosition(player, h.Minions[0], pos) : pos;
+                 await SpawnEffect(player, area, center, RighteousFireAo, Math.Min(duration, 4.0));
+                 if (dps > 0)
+diff --git a/Modules/Core/Game/World/MapMavenFollower.cs b/Modules/Core/Game/World/MapMavenFollower.cs
+index 1c47b55..f737a33 100644
+--- a/Modules/Core/Game/World/MapMavenFollower.cs
++++ b/Modules/Core/Game/World/MapMavenFollower.cs
+@@ -297,7 +297,7 @@ public static partial class Game
+                             int damage = NativeMonsterStat(stats, Stat.BaseColdDamageToDealPerMinute);
+                             int duration = NativeMonsterStat(stats, Stat.BaseSkillEffectDuration);
+                             await PlaceHostileGround(runner, orb.Actor.Id, ground,
+-                                new Dictionary<uint, int> { [Stat.BaseColdDamageTakenPerMinute] = damage }, at, ground.ArtCells, duration / 1000d);
++                                new Dictionary<uint, int> { [Stat.BaseColdDamageTakenPerMinute] = (int)Math.Round(damage * MonsterScaling.DamageOf(body)) }, at, ground.ArtCells, duration / 1000d);
+                         }
+                         await RemoveOrb(runner, orb, present);
+                         break;
+@@ -306,7 +306,7 @@ public static partial class Game
+                         foreach (var peer in present)
+                             if (Active(peer) && ArenaHazards.Distance(at, peer.Walk.Position(now)) <= 8)
+                                 await HoldPlayerDebuff(peer, orb, OrbFireBuff, orb.Actor.Id,
+-                                    new Dictionary<uint, int> { [Stat.BaseFireDamageTakenPerMinute] = dpm });
++                                    new Dictionary<uint, int> { [Stat.BaseFireDamageTakenPerMinute] = (int)Math.Round(dpm * MonsterScaling.DamageOf(body)) });
+                             else await ReleasePlayerDebuff(peer, orb);
+                         break;
+                     case Beam:
+diff --git a/Modules/Core/Game/World/MapShaperTouched.cs b/Modules/Core/Game/World/MapShaperTouched.cs
+index c2891c7..1c30e94 100644
+--- a/Modules/Core/Game/World/MapShaperTouched.cs
++++ b/Modules/Core/Game/World/MapShaperTouched.cs
+@@ -121,7 +121,7 @@ public static partial class MapAmbushes
+                 }) is null || effect != Beam) return;
+             link.From = actor.Walk.Position(now);
+             link.To = aim;
+-            link.BeamDamage = AtlasBosses.DamageOverTime(player, effect, level);
++            link.BeamDamage = AtlasBosses.DamageOverTime(player, effect, level).Scale(MonsterScaling.DamageOf(actor));
+         }
+ 
+         public async Task Leave(Field field, Player player)
+diff --git a/Modules/Core/World/Atlas/EldritchAltars.cs b/Modules/Core/World/Atlas/EldritchAltars.cs
+index 7441675..0be8389 100644
+--- a/Modules/Core/World/Atlas/EldritchAltars.cs
++++ b/Modules/Core/World/Atlas/EldritchAltars.cs
+@@ -1088,7 +1088,7 @@ public static class EldritchAltars
+         if (burning > 0)
+         {
+             // The chance stat does not specify fire damage. Use the attacker's base damage for the ground's DPS.
+-            int damagePerMinute = (int)(60 * Math.Clamp(attacker.Attack?.Damage.MaxTotal ?? 1, 1, int.MaxValue / 60));
++            int damagePerMinute = (int)(60 * Math.Min(Math.Max(attacker.Attack?.Damage.MaxTotal ?? 1, 1) * MonsterScaling.DamageOf(attacker), int.MaxValue / 60));
+             TryDrop(2, burning, "Fire", Stat.BaseFireDamageTakenPerMinute, damagePerMinute);
+         }
+ 

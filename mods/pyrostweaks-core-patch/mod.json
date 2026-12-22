@@ -1,0 +1,27 @@
+{
+  "id": "pyrostweaks-core-patch",
+  "name": "Pyro's Tweaks Core Patch",
+  "description": "Pyro's Tweaks with Hiveblood, Monster Multipliers and Scarab Power, which need the core patches. All tweaks in one mod, each with its own on/off switch and settings section: Auto-Level Gems, Chain Proliferation, Cosmetic Tiers Unlocked, Experience Multiplier, Fireball Return Explosion, Foulborn Affinity, Gamble Prices by Character Level, Gold Pickup Radius, Genesis Tree 3.27, Hide Phasing Visual, Hiveblood, Ignore Attribute Requirements, Ignore Level Requirements, Item Quantity and Rarity, League Level Gate, Map Reveal Radius, Monster Multipliers, More Loot, Pack Scaling, Passive Multiplier, 3.30 Rarity, Restored Nerfs, Retaliation Cooldown, Roll Bias, Scarab Power, Shotgunning, Stash Limits, Trigger Cooldowns and Voices Passives. Needs LocalExile main with LocalExile#2549 (merged 2026-12-22) or a release after 0.9.1, the two monster-*.patch core patches (core-patch/ in the repository), and the LECE client half. Install this one or Pyro's Tweaks, not both.",
+  "author": "Pyrolyzed",
+  "version": "1.5.0",
+  "compatibleClientVersions": ["0.9.1-main.202612221910"],
+  "kind": "feature",
+  "depends": ["Game", "Breach"],
+  "leagues": "all",
+  "enabled": true,
+  "nativeClient": {
+    "required": false,
+    "depends": [],
+    "sdkVersionRange": ">=1.6.0 <2.0.0",
+    "supportedBuilds": ["3.29.3d", "3.29.3c"],
+    "assembly": "pyrostweaks-core-patch.Client.dll",
+    "overlays": [],
+    "replaces": [],
+    "rawAccess": true,
+    "rawAccessJustification": "Map Reveal Radius hooks the map renderer to change the reveal radius, and Ignore Level Requirements post-hooks the client's gem level requirement (0x142476ac0) to return 0; no LECE service reaches either. While a feature is off its hook is not installed.",
+    "customOpcodes": [],
+    "gealBuiltins": [],
+    "customControls": [],
+    "contentRegistries": []
+  }
+}

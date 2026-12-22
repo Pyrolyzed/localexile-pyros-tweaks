@@ -1,0 +1,562 @@
+diff --git a/Modules/Core/Content/Breach/BreachHiveblood.cs b/Modules/Core/Content/Breach/BreachHiveblood.cs
+index 7141597..199389c 100644
+--- a/Modules/Core/Content/Breach/BreachHiveblood.cs
++++ b/Modules/Core/Content/Breach/BreachHiveblood.cs
+@@ -141,13 +141,40 @@ public static class BreachHiveblood
+         return clamped < 68 ? Math.Max(8, clamped * 2) : 210 + (clamped - 68) * 80;
+     }
+ 
++    static Func<Player, int, int>? _gainHook, _capacityHook;
++
++    /// <summary>For mods: the Hiveblood an award gives, from the game's amount.</summary>
++    public static Func<Player, int, int>? GainHook
++    {
++        get => Volatile.Read(ref _gainHook);
++        set => Volatile.Write(ref _gainHook, value);
++    }
++
++    /// <summary>For mods: the Hiveblood a player can hold, from the game's cap.</summary>
++    public static Func<Player, int, int>? CapacityHook
++    {
++        get => Volatile.Read(ref _capacityHook);
++        set => Volatile.Write(ref _capacityHook, value);
++    }
++
++    static int Hooked(Func<Player, int, int>? hook, Player player, int value, string name)
++    {
++        if (hook is null) return value;
++        try { return hook(player, value); }
++        catch (Exception ex)
++        {
++            Console.WriteLine($"[events] BreachHiveblood.{name} failed: {ex}");
++            return value;
++        }
++    }
++
+     /// <summary>Maximum Hiveblood this player can hold (3.29.3c client hardcodes <c>100,000</c>).</summary>
+     public static int Capacity(Player player)
+     {
+         long cap = MaxHiveblood;
+         int incPct = AreaLeagueStats(player).GetValueOrDefault(Stat.LocalMaximumBrequelResourcePlusPct);
+         if (incPct != 0) cap = cap * Math.Max(10, 100 + incPct) / 100;
+-        return (int)Math.Clamp(cap, 1_000, MaxHiveblood);
++        return Math.Max(1, Hooked(CapacityHook, player, (int)Math.Clamp(cap, 1_000, MaxHiveblood), nameof(CapacityHook)));
+     }
+ 
+     /// <summary>Awards Hiveblood from a Breach encounter, scaling by <c>brequel_resource_gained_+%</c>, clamping to
+@@ -158,6 +185,8 @@ public static class BreachHiveblood
+         if (rawAmount <= 0) return 0;
+         int incPct = AreaLeagueStats(player).GetValueOrDefault(Stat.BrequelResourceGainedPlusPct);
+         int scaled = Math.Max(1, (int)Math.Round(rawAmount * Math.Max(0.1, (100 + incPct) / 100.0)));
++        scaled = Hooked(GainHook, player, scaled, nameof(GainHook));
++        if (scaled <= 0) return 0;
+         int cap = Capacity(player);
+         int added = 0;
+         bool hitCap = false;
+@@ -165,9 +194,9 @@ public static class BreachHiveblood
+         Mutate(player, state =>
+         {
+             int before = Math.Max(0, state.Balance);
+-            int next = Math.Min(cap, before + scaled);
+-            added = next - before;
+-            hitCap = before < cap && before + scaled > cap;   // once, when this award reaches the cap
++            int next = (int)Math.Min(cap, (long)before + scaled);
++            added = Math.Max(0, next - before);   // none while the balance is above a lowered cap
++            hitCap = before < cap && (long)before + scaled > cap;   // once, when this award reaches the cap
+             if (added <= 0) return false;
+             state.Balance = next;
+             return true;
+diff --git a/Modules/Core/Content/Legion/LegionStasis.cs b/Modules/Core/Content/Legion/LegionStasis.cs
+index 852f5b5..123d042 100644
+--- a/Modules/Core/Content/Legion/LegionStasis.cs
++++ b/Modules/Core/Content/Legion/LegionStasis.cs
+@@ -202,8 +202,9 @@ static class LegionStasis
+     {
+         var previous = monster.EncounterStats;
+         monster.EncounterStats = stats;
+-        int before = monster.Mods.Effects.MaxLifeWithOverlay(100000, monster.Level, previous);
+-        int after = monster.Mods.Effects.MaxLifeWithOverlay(100000, monster.Level, stats);
++        var own = MonsterScaling.WithoutLife(monster.Mods.Effects);
++        int before = own.MaxLifeWithOverlay(100000, monster.Level, previous);
++        int after = own.MaxLifeWithOverlay(100000, monster.Level, stats);
+         if (before == after)
+         {
+             if (refill && monster.Life != monster.MaxLife) monster.Life = monster.MaxLife;
+diff --git a/Modules/Core/Game/Effects/Grants.cs b/Modules/Core/Game/Effects/Grants.cs
+index 3f4de47..4471228 100644
+--- a/Modules/Core/Game/Effects/Grants.cs
++++ b/Modules/Core/Game/Effects/Grants.cs
+@@ -614,8 +614,8 @@ public static partial class Game
+     // captured before the rebuild, never a maximum another callback has already scaled.
+     public static uint RebuiltMonsterMaximum(uint baseline, MonsterModEffects was, MonsterModEffects effects)
+     {
+-        int before = Math.Max(1, was.MaxLife(100000)), after = effects.MaxLife(100000);
+-        long flat = (long)effects[Stat.BaseMaximumLife] - was[Stat.BaseMaximumLife];
++        int before = Math.Max(1, MonsterScaling.WithoutLife(was).MaxLife(100000)), after = MonsterScaling.WithoutLife(effects).MaxLife(100000);
++        double flat = ((long)effects[Stat.BaseMaximumLife] - was[Stat.BaseMaximumLife]) * MonsterScaling.Factor(effects, MonsterScaling.Life);
+         if (flat == 0) return (uint)Math.Clamp((long)baseline * after / before, 1, uint.MaxValue);
+         double own = baseline * 100000.0 / before;
+         return (uint)Math.Clamp(Math.Round((own + flat) * after / 100000.0), 1, uint.MaxValue);
+diff --git a/Modules/Core/Game/Modding/GameHooks.cs b/Modules/Core/Game/Modding/GameHooks.cs
+index 3980486..dc8a622 100644
+--- a/Modules/Core/Game/Modding/GameHooks.cs
++++ b/Modules/Core/Game/Modding/GameHooks.cs
+@@ -37,6 +37,19 @@ public static class GameHooks
+             GameEventOwners.Guard(owner, nameof(MonsterSpawned), () => run(player, id, monster));
+     }
+ 
++    /// <summary>A hostile monster's stats once everything the game gives it is in (its mods, species, map, influence and
++    /// map boss stats; party life and innate ailment stats come after), before its life, skills and speed are worked out from them: receives the player whose area it
++    /// is in, its variety, level and rarity, and the stats to change (<see cref="MonsterScaling"/> has the ones that scale
++    /// a whole value). Runs once per monster: a kept area's come back as they were.</summary>
++    public static readonly GameEvent<Action<Player, MonsterCatalog.Variety, byte, MonsterRarity, Dictionary<uint, int>>> MonsterStatsComposed = new();
++
++    internal static void RunMonsterStatsComposed(Player player, MonsterCatalog.Variety variety, byte level, MonsterRarity rarity,
++        Dictionary<uint, int> stats)
++    {
++        foreach (var (owner, run) in MonsterStatsComposed.Subscribers(player))
++            GameEventOwners.Guard(owner, nameof(MonsterStatsComposed), () => run(player, variety, level, rarity, stats));
++    }
++
+     /// <summary>Extra <c>ActiveSkillType</c> rows granted to a socketed active gem beyond its skill's own, used when
+     /// deciding which linked support gems apply to it. Return null or empty for none.</summary>
+     public static readonly GameEvent<Func<Player, Item, IEnumerable<int>?>> SkillTypes = new();
+diff --git a/Modules/Core/Game/Monster/Mods/MonsterMods.cs b/Modules/Core/Game/Monster/Mods/MonsterMods.cs
+index 2c15119..1f6a2a5 100644
+--- a/Modules/Core/Game/Monster/Mods/MonsterMods.cs
++++ b/Modules/Core/Game/Monster/Mods/MonsterMods.cs
+@@ -341,7 +341,7 @@ public static partial class Game
+         if (e[Stat.MonsterLifePlusPctFinalFromRarity] is int rarity and not 0) yield return (Stat.MonsterLifePlusPctFinalFromRarity, rarity);
+         if (e[MonsterModCatalog.RarityTableLifeStat] is int table and not 0 && MonsterModCatalog.RarityTableLifeStat is var tk)
+             yield return (tk, table);
+-        if (maxLife != baseLife) yield return (Stat.MaximumLife, (int)maxLife);
++        if (maxLife != baseLife) yield return (Stat.MaximumLife, (int)Math.Min(int.MaxValue, maxLife));
+         if (MonsterClientMovementPct(e, e.MovementPct) is int move and not 0)
+             yield return (Stat.MovementVelocityPlusPct, move);
+         if (e.ActorScalePct != 0 && Stat.ActorScalePlusPct is var scale) yield return (scale, e.ActorScalePct);
+@@ -643,7 +643,9 @@ public static partial class Game
+             DamageType.Chaos => derived.ResChaos,
+             _ => 0,
+         };
+-        int total = ActorScale.Saturate(conditional + resistance.Value + baseResist + MonsterExposure(m, type, now) + tyrant
++        int own = ActorScale.Saturate((long)resistance.Value + baseResist);
++        if (type != DamageType.Physical) own = MonsterScaling.Scale(e, MonsterScaling.Resistances, own);
++        int total = ActorScale.Saturate(conditional + own + MonsterExposure(m, type, now) + tyrant
+             + ScorchedResistance(m, type, now)
+             + (DamageTypes.IsElemental(type) ? IgnitedOrChilledResistancePct(m, now) : 0)
+             + (type == DamageType.Chaos ? PoisonedChaosResistancePct(m, now) + VoidGazeChaosResistancePct(m, now) : 0)
+diff --git a/Modules/Core/Game/Monster/MonsterBlastRain.cs b/Modules/Core/Game/Monster/MonsterBlastRain.cs
+index dc4ff38..5c4be4e 100644
+--- a/Modules/Core/Game/Monster/MonsterBlastRain.cs
++++ b/Modules/Core/Game/Monster/MonsterBlastRain.cs
+@@ -65,7 +65,8 @@ public static partial class Game
+         int finalSpeed = (int)Math.Round(100 * ProjectileSpeed.MoreMultiplier(FromActor, Get) - 100, MidpointRounding.AwayFromZero);
+         int attackSpeed = effects[Stat.AttackSpeedPlusPct] + effects[Stat.AttackAndCastSpeedPlusPct];
+         double more = (1 + effects[Stat.MonsterRarityAttackCastSpeedPlusPctAndDamageMinusPctFinal] / 100d)
+-            * (1 + effects[Stat.MonsterBaseTypeAttackCastSpeedPlusPctAndDamageMinusPctFinal] / 100d);
++            * (1 + effects[Stat.MonsterBaseTypeAttackCastSpeedPlusPctAndDamageMinusPctFinal] / 100d)
++            * MonsterScaling.SpeedFactor(effects);
+         double area = effects.AreaScaleFactor;
+         return (SkillAttackTiming.FinalSpeedPercent(attackSpeed + arrows / 2, more * Math.Max(0, 1 + finalSpeed / 2 / 100d)),
+             SkillArea.RadiusPercent(Get, spell: false, area * area));
+diff --git a/Modules/Core/Game/Monster/MonsterTemporaryOffence.cs b/Modules/Core/Game/Monster/MonsterTemporaryOffence.cs
+index 5cc1beb..306f68b 100644
+--- a/Modules/Core/Game/Monster/MonsterTemporaryOffence.cs
++++ b/Modules/Core/Game/Monster/MonsterTemporaryOffence.cs
+@@ -107,6 +107,15 @@ public static partial class Game
+ 
+     static DamagePacket MonsterTemporaryHit(SpawnedMonster monster, DamagePacket hit, Random random, bool attack, bool spell,
+         IReadOnlyDictionary<uint, int>? nearbyStats = null, EldritchAltarAura altarAura = default)
++    {
++        // A monster's attack and spell hits pass here once, scripted bosses' own packets too, before its ailments are taken from it.
++        hit = MonsterTemporaryHitCore(monster, hit, random, attack, spell, nearbyStats, altarAura);
++        return monster.Hostile && MonsterScaling.Factor(monster.Mods.Effects, MonsterScaling.Damage) is var scale and not 1
++            ? hit.Scale(scale) : hit;
++    }
++
++    static DamagePacket MonsterTemporaryHitCore(SpawnedMonster monster, DamagePacket hit, Random random, bool attack, bool spell,
++        IReadOnlyDictionary<uint, int>? nearbyStats, EldritchAltarAura altarAura)
+     {
+         var effects = monster.Mods.Effects;
+         var buffs = monster.BuffStats;
+diff --git a/Modules/Core/Game/Monster/Monsters.cs b/Modules/Core/Game/Monster/Monsters.cs
+index 6c9492c..324d089 100644
+--- a/Modules/Core/Game/Monster/Monsters.cs
++++ b/Modules/Core/Game/Monster/Monsters.cs
+@@ -616,7 +616,7 @@ public static partial class Game
+                 dropsAreaCard: saved.DropsAreaCard, planned: true)
+             : WasItemisedCorpse(saved) ? PlaceItemisedCorpse(player, variety, (saved.X, saved.Y), saved.Level, saved.Mods)
+             : SpawnPackMonster(saved.PackId, player, variety, saved.Level, saved.Rarity, saved.X, saved.Y,
+-                friendly: !saved.Hostile, log: false, damagedLife: saved.Life, mods: saved.Mods,
++                friendly: !saved.Hostile, log: false, damagedLife: saved.Life, mods: saved.Hostile ? KeptStats(saved.Mods) : saved.Mods,
+                 unrisen: saved.Unrisen, rotation: saved.Rotation, placement: MonsterPlacement.Established, bulk: bulk,
+                 scripted: saved.Scripted, ownedLooks: saved.Equipped, dropsAreaCard: saved.DropsAreaCard,
+                 nonBlocking: mapAgony || IsValdoRuinGhost(saved.Variety),
+@@ -1152,9 +1152,15 @@ public static partial class Game
+         // Effects once per monster (tracked by SpeciesApplied so SavedMonster re-entry never stacks them again).
+         (Dictionary<uint, int>? Stats, List<ushort>? Rows) auras = default;
+         long pilferedStolen = 0;
++        double ownedPoolScale = 1;
+         if (!friendly)
+         {
++            bool composedBefore = HasAppliedSource(mods.AppliedSources, MonsterStatsComposedSource);
+             (mods, auras, _) = PrepareHostileMods(player, variety, level, rarity, mods, ref extraMods, packId, x, y, revivedFrom, freshMods, out pilferedStolen);
++            // An encounter's own maximum (a Blight boss) is the game's value, unless it is an already scaled monster's;
++            // scripted actors and one-life props keep theirs.
++            if (!composedBefore && !scripted && ownedMaximumLife > 1 && HasAppliedSource(mods.AppliedSources, MonsterStatsComposedSource))
++                ownedPoolScale = MonsterScaling.Factor(mods.Effects, MonsterScaling.Life);
+         }
+         else if (extraMods is not null)
+         {
+@@ -1181,7 +1187,12 @@ public static partial class Game
+             };
+         }
+         uint life = UnionOfSoulsMaximum(mods.Effects, baseLife, level, soulStacks);
+-        if (ownedMaximumLife is uint ownLife) life = ownLife;
++        if (ownedMaximumLife is uint ownLife)
++        {
++            uint Scaled(uint pool) => (uint)Math.Clamp(Math.Round(pool * ownedPoolScale), 0, int.MaxValue);
++            life = ownedPoolScale == 1 ? ownLife : Math.Max(1, Scaled(ownLife));
++            if (ownedPoolScale != 1) (ownedMaximumEnergyShield, ownedEnergyShield) = (Scaled(ownedMaximumEnergyShield), Scaled(ownedEnergyShield));
++        }
+         // A part of its full life (Izaro's later Aspirant's Trials start with what the earlier ones left).
+         if (lifePercent is int percent and < 100) damagedLife = Math.Max(1u, (uint)((ulong)life * (uint)Math.Max(0, percent) / 100));
+         // The type supplies the animated object; Game_MONSTER_AO=1 also sends the variety's first AOFiles path (Animated
+@@ -1990,9 +2001,28 @@ public static partial class Game
+             }
+         }
+         FlushEffects();
++        // Once per monster: a kept one has these stats already
++        // (KeptStats); one whose encounter rolled its mods itself does not.
++        if (GameHooks.MonsterStatsComposed.Any && !HasAppliedSource(mods.AppliedSources, MonsterStatsComposedSource))
++        {
++            var composed = new Dictionary<uint, int>(mods.Effects.Ids);
++            GameHooks.RunMonsterStatsComposed(player, variety, level, rarity, composed);
++            mods = mods with
++            {
++                Effects = new MonsterModEffects(new Dictionary<uint, int>(composed)),   // the callbacks' own stays theirs
++                AppliedSources = [.. mods.AppliedSources, MonsterStatsComposedSource],
++            };
++        }
+         return (mods, auras, newShrineRows);
+     }
+ 
++    const string MonsterStatsComposedSource = "MonsterStatsComposed";
++
++    // A kept monster comes back as it was: one created before a mod changed the stats of new monsters stays unchanged.
++    static MonsterModSet KeptStats(MonsterModSet mods) =>
++        !GameHooks.MonsterStatsComposed.Any || HasAppliedSource(mods.AppliedSources, MonsterStatsComposedSource) ? mods
++            : mods with { AppliedSources = [.. mods.AppliedSources, MonsterStatsComposedSource] };
++
+     /// <summary>Transitions an existing friendly/scripted actor into full hostile combat in place on the same entity id:
+     /// applies hostile species/wisp/influence/shrine/aura/map/ailment modifiers once, respects
+     /// <c>monster_no_additional_player_scaling</c> for party life scaling, recomputes life, Energy Shield and walk speed,
+@@ -5634,7 +5664,10 @@ public static partial class Game
+     public static async Task LeaveSkillGround(Player player, uint owner, MonsterAttack a, (int X, int Y) at)
+     {
+         if (a.Ground is not { } ground || GroundKindOf(ground.Type, ground.ArtVariation) is not { } kind) return;
+-        await PlaceHostileGround(player, owner, ground.ClientDrawn ? kind with { Art = "" } : kind, ground.Stats, at,
++        await PlaceHostileGround(player, owner, ground.ClientDrawn ? kind with { Art = "" } : kind,
++            // Vaal Reap's has the monster's own damage over time in it already (MercenaryVaalReapGround).
++            a.Effect == MercenaryVaalReapEffect ? ground.Stats
++                : MonsterScaling.Ground(player.Area.Monsters.GetValueOrDefault(owner), ground.Stats), at,
+             ground.Radius, ground.Seconds, lingerSeconds: ground.LingerSeconds);
+     }
+ 
+@@ -5814,7 +5847,9 @@ public static partial class Game
+         inside = !InGracePeriod(player) && player.PlayerLife > 0 && Dist(player.Walk.Position(AreaTime(player)), aim) <= radius;
+         if (!inside) return;
+         foreach (var spec in a.Debuffs)
+-            await ApplyMonsterDebuff(player, id, spec);
++            // The one such skill with damage of its own that isn't the monster's yet.
++            await ApplyMonsterDebuff(player, id, a.Effect == BossKits.BloodSiphonEffect
++                ? spec with { Stats = MonsterScaling.Ground(player.Area.Monsters.GetValueOrDefault(id), spec.Stats) } : spec);
+     }
+ 
+     // At the send gate: every golem and the player within radius of aim take the hit; the player's outcome, or null.
+diff --git a/Modules/Core/Game/World/Essence/EssenceBoss.cs b/Modules/Core/Game/World/Essence/EssenceBoss.cs
+index 5ab04ae..11212cf 100644
+--- a/Modules/Core/Game/World/Essence/EssenceBoss.cs
++++ b/Modules/Core/Game/World/Essence/EssenceBoss.cs
+@@ -211,9 +211,10 @@ public static partial class MapEssences
+                 var before = boss.Effects;
+                 uint oldLife = boss.MaxLife;
+                 boss.Mods = boss.Mods with { Mods = [.. boss.Mods.Mods, .. mods], Effects = boss.Mods.Effects.Combine(stats) };
+-                int scale = boss.Effects.MaxLife(100000);
+-                if (scale != before.MaxLife(100000))
+-                    boss.MaxLife = (uint)Math.Clamp((long)oldLife * scale / Math.Max(1, before.MaxLife(100000)), 1, uint.MaxValue);
++                int scale = MonsterScaling.WithoutLife(boss.Effects).MaxLife(100000);
++                int oldScale = MonsterScaling.WithoutLife(before).MaxLife(100000);
++                if (scale != oldScale)
++                    boss.MaxLife = (uint)Math.Clamp((long)oldLife * scale / Math.Max(1, oldScale), 1, uint.MaxValue);
+                 boss.Life = boss.MaxLife; // the wiki: a boss that already took damage recovers its life
+                 if (boss.Attack is { } attack)
+                     boss.Attack = attack with
+diff --git a/Modules/Core/Game/World/MapScarabPacks.cs b/Modules/Core/Game/World/MapScarabPacks.cs
+index 55f8316..bf5d7e9 100644
+--- a/Modules/Core/Game/World/MapScarabPacks.cs
++++ b/Modules/Core/Game/World/MapScarabPacks.cs
+@@ -93,7 +93,7 @@ public static class MapScarabPacks
+         foreach (var slot in request.Slots.Where(s => !s.IsMap))
+             foreach (int row in Fragments.FragmentOf(slot.BaseRow)?.ModRows ?? [])
+                 foreach (var stat in Program.Items.Mods.Row(row)?.Stats ?? [])
+-                    if (stat.Id == name) count = checked(count + random.Next(stat.Min, checked(stat.Max + 1)));
++                    if (stat.Id == name) count = ActorScale.Saturate((long)count + MapRunCatalog.ScarabStat(slot.BaseId, name, random.Next(stat.Min, checked(stat.Max + 1))));
+         if (count > 0)
+             request.Opening = opening with { Mods = opening.Mods.WithFragmentStat(name, count) };
+     }
+diff --git a/Modules/Core/Game/World/MapTorment.cs b/Modules/Core/Game/World/MapTorment.cs
+index 821af3f..f9f77db 100644
+--- a/Modules/Core/Game/World/MapTorment.cs
++++ b/Modules/Core/Game/World/MapTorment.cs
+@@ -601,7 +601,7 @@ public static partial class MapTorment
+             PendingDerivedStats.Remove(monster);
+             if (monster.Dead || monster.Life == 0 || !world.Monsters.TryGetValue(id, out var current)
+                 || !ReferenceEquals(monster, current)) return;
+-            int oldScale = before.MaxLife(100000), newScale = after.MaxLife(100000);
++            int oldScale = MonsterScaling.WithoutLife(before).MaxLife(100000), newScale = MonsterScaling.WithoutLife(after).MaxLife(100000);
+             if (oldScale != newScale)
+             {
+                 uint oldMaximum = monster.MaxLife;
+diff --git a/Modules/Core/World/Atlas/MavenWitnessing.cs b/Modules/Core/World/Atlas/MavenWitnessing.cs
+index 8eedbae..8f4b68b 100644
+--- a/Modules/Core/World/Atlas/MavenWitnessing.cs
++++ b/Modules/Core/World/Atlas/MavenWitnessing.cs
+@@ -648,7 +648,7 @@ public static class MavenWitnessing
+             else if (!state.BossHealed && boss.Life < boss.MaxLife * 60L / 100L)
+             {
+                 state.BossHealed = true;
+-                uint heal = Math.Max(1u, boss.MaxLife * 15u / 100u);
++                uint heal = Math.Max(1u, (uint)(boss.MaxLife * 15L / 100L));
+                 boss.Life = Math.Min(boss.MaxLife, boss.Life + heal);
+                 ushort buffInst = p.NextBuff++;
+                 await global::Game.SendWorldRecord(p, targetKey,
+diff --git a/Modules/Core/World/Shrines/Effects/MonsterAuraEffect.cs b/Modules/Core/World/Shrines/Effects/MonsterAuraEffect.cs
+index 95c0092..19a8e3e 100644
+--- a/Modules/Core/World/Shrines/Effects/MonsterAuraEffect.cs
++++ b/Modules/Core/World/Shrines/Effects/MonsterAuraEffect.cs
+@@ -58,9 +58,9 @@ sealed class MonsterAuraEffect : IShrineEffect
+         monster.AfterStatsRebuild((_, effects) =>
+         {
+             if (monster.Dead || !ReferenceEquals(area.Monsters.GetValueOrDefault(id), monster)) return;
+-            int before = was.MaxLife(100000);
++            int before = MonsterScaling.WithoutLife(was).MaxLife(100000);
+             uint oldLife = monster.MaxLife;
+-            int after = effects.MaxLife(100000);
++            int after = MonsterScaling.WithoutLife(effects).MaxLife(100000);
+             uint maximum = RebuiltMonsterMaximum(baseline, was, effects);
+             bool last = !Owners.TryGetValue(monster, out var owners) || owners.Count == 0;
+             // An external source (Torment, Legion) moved the maximum since the auras did: the memo's baseline is
+diff --git a/src/GameServer.Gateway/Monster/MonsterMods.cs b/src/GameServer.Gateway/Monster/MonsterMods.cs
+index 6644f70..421152a 100644
+--- a/src/GameServer.Gateway/Monster/MonsterMods.cs
++++ b/src/GameServer.Gateway/Monster/MonsterMods.cs
+@@ -369,7 +369,7 @@ public sealed class MonsterModEffects : IHasComponents
+     }
+ 
+     // The more life and more damage stats modules handed over, in the order they were handed over.
+-    static volatile uint[] _moreLife = [], _moreDamage = [], _moreTaken = [];
++    static volatile uint[] _moreLife = [MonsterScaling.Life], _moreDamage = [], _moreTaken = [];
+     static readonly object MoreLock = new();
+ 
+     /// <summary>A hand-over for modules: each stat in <paramref name="life"/> (<paramref name="damage"/>) that a monster
+@@ -561,7 +561,7 @@ public sealed class MonsterModEffects : IHasComponents
+         int rarityMore = this[Stat.MonsterRarityDamagePlusPctFinal];
+         int mapMore = this[MonsterModCatalog.MapHiddenDamageStat];
+         int rarityMinus = this[Stat.MonsterRarityAttackCastSpeedPlusPctAndDamageMinusPctFinal];
+-        double extraMore = More(_moreDamage)
++        double extraMore = More(_moreDamage) * MonsterScaling.Factor(this, MonsterScaling.Damage)
+             * Math.Max(0, 1 + Get(Stat.DeliriumAuraDamageOverTimePlusPctFinal) / 100d)
+             * Math.Max(0, 1 + Get(Stat.TricksterDamageOverTimePlusPctFinal) / 100d)
+             * Math.Max(0, 1 + Get(Stat.DamagePlusPctFinalPerEquippedItemFromSupporterMap) / 100d);
+@@ -602,9 +602,9 @@ public sealed class MonsterModEffects : IHasComponents
+             / Math.Max(0.1, 1 + totalInc / 100.0)
+             / (1 + raritySpeed / 100.0)
+             / Math.Max(0.1, 1 + baseTypeSpeed / 100.0);
+-        return !Quantities.HasOverrides ? code
++        return (!Quantities.HasOverrides ? code
+             : Quantities.OfDouble("monster_attack_seconds", code, s_monsterAttackSecondsInputs,
+-                [baseSeconds, totalInc, 0, raritySpeed, baseTypeSpeed]);
++                [baseSeconds, totalInc, 0, raritySpeed, baseTypeSpeed])) / MonsterScaling.SpeedFactor(this);
+     }
+ 
+     /// <summary>The attack time with a skill's own increased and more/less attack speed modifiers.</summary>
+@@ -618,9 +618,9 @@ public sealed class MonsterModEffects : IHasComponents
+             / Math.Max(0.1, 1 + skillMorePct / 100.0)
+             / (1 + raritySpeed / 100.0)
+             / Math.Max(0.1, 1 + baseTypeSpeed / 100.0);
+-        return !Quantities.HasOverrides ? code
++        return (!Quantities.HasOverrides ? code
+             : Quantities.OfDouble("monster_attack_seconds", code, s_monsterAttackSecondsInputs,
+-                [baseSeconds, totalInc, skillMorePct, raritySpeed, baseTypeSpeed]);
++                [baseSeconds, totalInc, skillMorePct, raritySpeed, baseTypeSpeed])) / MonsterScaling.SpeedFactor(this);
+     }
+ 
+     public int CastSpeedPct => this[Stat.BaseCastSpeedPlusPct] + this[Stat.CastSpeedPlusPct] + this[Stat.AttackAndCastSpeedPlusPct];
+@@ -637,9 +637,9 @@ public sealed class MonsterModEffects : IHasComponents
+             / Math.Max(0.1, 1 + skillMorePct / 100.0)
+             / (1 + raritySpeed / 100.0)
+             / Math.Max(0.1, 1 + baseTypeSpeed / 100.0);
+-        return !Quantities.HasOverrides ? code
++        return (!Quantities.HasOverrides ? code
+             : Quantities.OfDouble("monster_attack_seconds", code, s_monsterAttackSecondsInputs,
+-                [baseSeconds, totalInc, skillMorePct, raritySpeed, baseTypeSpeed]);
++                [baseSeconds, totalInc, skillMorePct, raritySpeed, baseTypeSpeed])) / MonsterScaling.SpeedFactor(this);
+     }
+ 
+     /// <summary>An attack time of <see cref="AttackSeconds"/> with <paramref name="extraPct"/> more increased attack speed (a
+@@ -743,9 +743,9 @@ public sealed class MonsterModEffects : IHasComponents
+         int finalPct = _armourFinal;
+         int code = (int)Math.Clamp(Math.Round(((long)Math.Max(0, baseArmour) + flatArmour)
+             * Math.Max(0, 1 + incPct / 100.0) * Math.Max(0, 1 + finalPct / 100.0)), 0, int.MaxValue);
+-        return !Quantities.HasOverrides ? code
++        return MonsterScaling.Scale(this, MonsterScaling.Armour, !Quantities.HasOverrides ? code
+             : (int)Math.Clamp(Quantities.OfDouble("monster_armour_final", code, s_monsterArmourFinalInputs,
+-                [baseArmour, flatArmour, incPct, finalPct]), 0, int.MaxValue);
++                [baseArmour, flatArmour, incPct, finalPct]), 0, int.MaxValue));
+     }
+ 
+     /// <summary>Maximum energy shield from base ES (MonsterTypes.EnergyShield × 40% of base life) plus
+@@ -753,6 +753,8 @@ public sealed class MonsterModEffects : IHasComponents
+     /// <c>maximum_energy_shield_+%</c>.</summary>
+     public uint MaxEnergyShield(int baseEnergyShield, uint maxLife)
+     {
++        // The part added from life follows the scaled life already.
++        baseEnergyShield = MonsterScaling.Scale(this, MonsterScaling.Life, baseEnergyShield);
+         int addPct = this[Stat.MaximumLifePctToAddAsMaximumEnergyShield];
+         int incPct = this[Stat.MaximumEnergyShieldPlusPct];
+         double addedFromLife = maxLife * Math.Max(0, addPct) / 100.0;
+@@ -784,9 +786,9 @@ public sealed class MonsterModEffects : IHasComponents
+         int code = (int)Math.Clamp(Math.Round(((long)baseEvasion + flat)
+             * Math.Max(0, 1 + ((long)incPct + additionalIncreasedPct) / 100.0)
+             * Math.Max(0, 1 + finalPct / 100.0)), 0, int.MaxValue);
+-        return !Quantities.HasOverrides ? code
++        return MonsterScaling.Scale(this, MonsterScaling.Evasion, !Quantities.HasOverrides ? code
+             : (int)Math.Clamp(Quantities.OfDouble("monster_evasion_final", code, s_monsterEvasionFinalInputs,
+-                [baseEvasion, flat, incPct, additionalIncreasedPct, finalPct]), int.MinValue, int.MaxValue);
++                [baseEvasion, flat, incPct, additionalIncreasedPct, finalPct]), int.MinValue, int.MaxValue));
+     }
+ 
+     /// <summary>The chance its hit is a critical strike, permyriad: always_crit, else none (no base chance supplied).</summary>
+diff --git a/src/GameServer.Gateway/Monster/MonsterScaling.cs b/src/GameServer.Gateway/Monster/MonsterScaling.cs
+new file mode 100644
+index 0000000..d7e6ff0
+--- /dev/null
++++ b/src/GameServer.Gateway/Monster/MonsterScaling.cs
+@@ -0,0 +1,56 @@
++/// <summary>Server-only "more" stats a hostile monster can carry (percent, so 50 is x1.5 and -50 is x0.5), each read once
++/// where the value it scales is final. None is ever sent to the client, and without them every value is the game's. A mod
++/// sets them from the Game module's <c>GameHooks.MonsterStatsComposed</c>.</summary>
++public static class MonsterScaling
++{
++    /// <summary>Maximum life, and the energy shield that is not taken from life (which follows the life).</summary>
++    public static readonly uint Life = Stat.Of("server_monster_scaling_life_+%_final");
++    /// <summary>The damage of its hits (and so the ailments they inflict) and of its damage over time.</summary>
++    public static readonly uint Damage = Stat.Of("server_monster_scaling_damage_+%_final");
++    /// <summary>Attack and cast speed.</summary>
++    public static readonly uint Speed = Stat.Of("server_monster_scaling_attack_cast_speed_+%_final");
++    /// <summary>Its own elemental and chaos resistances, where positive, before exposure, curses and the maximum.</summary>
++    public static readonly uint Resistances = Stat.Of("server_monster_scaling_resistances_+%_final");
++    public static readonly uint Armour = Stat.Of("server_monster_scaling_armour_+%_final");
++    public static readonly uint Evasion = Stat.Of("server_monster_scaling_evasion_+%_final");
++
++    /// <summary>The lowest attack and cast speed, a tenth of the game's: no speed makes an action endless.</summary>
++    const double MinimumSpeed = 0.1, MaximumSpeed = 100;
++
++    public static double Factor(MonsterModEffects effects, uint stat) =>
++        effects[stat] is var percent and not 0 ? Math.Max(0, 1 + percent / 100.0) : 1;
++
++    /// <summary>The damage factor of a hazard that a hostile monster's fight works out by itself.</summary>
++    public static double DamageOf(SpawnedMonster? monster) =>
++        monster is { Hostile: true } ? Factor(monster.Mods.Effects, Damage) : 1;
++
++    static readonly uint[] GroundDamage =
++    [
++        Stat.BasePhysicalDamageTakenPerMinute, Stat.BaseFireDamageTakenPerMinute, Stat.BaseColdDamageTakenPerMinute,
++        Stat.BaseLightningDamageTakenPerMinute, Stat.BaseChaosDamageTakenPerMinute,
++    ];
++
++    /// <summary>A monster's ground stats with their damage scaled (the same stats when nothing changes).</summary>
++    public static IReadOnlyDictionary<uint, int> Ground(SpawnedMonster? monster, IReadOnlyDictionary<uint, int> stats)
++    {
++        double factor = DamageOf(monster);
++        if (factor == 1) return stats;
++        var scaled = new Dictionary<uint, int>(stats);
++        foreach (uint stat in GroundDamage)
++            if (scaled.TryGetValue(stat, out int value))
++                scaled[stat] = (int)Math.Clamp(Math.Round(value * factor), int.MinValue, int.MaxValue);
++        return scaled;
++    }
++
++    public static double SpeedFactor(MonsterModEffects effects) => Math.Clamp(Factor(effects, Speed), MinimumSpeed, MaximumSpeed);
++
++    /// <summary>The same stats without <see cref="Life"/>: a before/after life ratio is the same without it, and can't
++    /// reach the highest number on both sides.</summary>
++    public static MonsterModEffects WithoutLife(MonsterModEffects effects) =>
++        effects[Life] == 0 ? effects : new(effects.Ids.Where(s => s.Key != Life).ToDictionary(s => s.Key, s => s.Value));
++
++    /// <summary><paramref name="value"/> scaled by the stat; zero and negative values stay as they are.</summary>
++    public static int Scale(MonsterModEffects effects, uint stat, int value) =>
++        value <= 0 || effects[stat] == 0 ? value
++            : (int)Math.Min(int.MaxValue, Math.Round(value * Factor(effects, stat)));
++}
+diff --git a/src/GameServer.Gateway/World/MapRun.cs b/src/GameServer.Gateway/World/MapRun.cs
+index 8fdb830..d95bdf5 100644
+--- a/src/GameServer.Gateway/World/MapRun.cs
++++ b/src/GameServer.Gateway/World/MapRun.cs
+@@ -317,9 +317,10 @@ public sealed class MapRunCatalog
+             else if (FragmentOf(slot.BaseRow) is { } fragment)
+             {
+                 fragmentCount++;
+-                AddModRows(fragmentStats, fragment.ModRows, mods);
++                bool scarab = IsScarab(slot.BaseId);
++                AddModRows(fragmentStats, fragment.ModRows, mods, scarab ? slot.BaseId : null);
+                 string leaf = slot.BaseId.Split('/')[^1];
+-                if (leaf.StartsWith("Scarab", StringComparison.Ordinal))
++                if (scarab)
+                 {
+                     scarabCount++;
+                     if (_scarabKindByBaseRow.TryGetValue(slot.BaseRow, out string? canonicalKind))
+@@ -404,11 +405,40 @@ public sealed class MapRunCatalog
+             sum[id] = sum.GetValueOrDefault(id) + amount;
+     }
+ 
+-    static void AddModRows(Dictionary<uint, int> sum, IReadOnlyList<int> rows, ModCatalog catalog)
++    static void AddModRows(Dictionary<uint, int> sum, IReadOnlyList<int> rows, ModCatalog catalog, string? scarab = null)
+     {
+         foreach (int row in rows)
+             if (catalog.Row(row) is { } mod)
+                 foreach (var stat in mod.Stats)
+-                    if (stat.Min != 0) sum[stat.Id] = sum.GetValueOrDefault(stat.Id) + stat.Min;
++                    if (stat.Min != 0)
++                        sum[stat.Id] = ActorScale.Saturate((long)sum.GetValueOrDefault(stat.Id)
++                            + (scarab is null ? stat.Min : ScarabStat(scarab, stat.Id, stat.Min)));
++    }
++
++    const int MaxScarabStat = 100_000;
++    static Func<string, uint, int, int>? _scarabStatHook;
++
++    /// <summary>For mods: a scarab's stat value in the map it is used in, from its base item's id, the stat and the
++    /// game's value.</summary>
++    public static Func<string, uint, int, int>? ScarabStatHook
++    {
++        get => Volatile.Read(ref _scarabStatHook);
++        set => Volatile.Write(ref _scarabStatHook, value);
++    }
++
++    public static bool IsScarab(string baseId) =>
++        baseId.AsSpan(baseId.LastIndexOf('/') + 1).StartsWith("Scarab", StringComparison.Ordinal);
++
++    /// <summary>The value a fragment's stat has in the map: a scarab's goes through <see cref="ScarabStatHook"/>.</summary>
++    public static int ScarabStat(string baseId, uint stat, int value)
++    {
++        if (ScarabStatHook is not { } hook || !IsScarab(baseId)) return value;
++        // Many amounts are counts of things to create: no hook makes one endless.
++        try { return Math.Clamp(hook(baseId, stat, value), Math.Min(value, 0), Math.Max(value, MaxScarabStat)); }
++        catch (Exception ex)
++        {
++            Console.WriteLine($"[events] MapRunCatalog.ScarabStatHook failed: {ex}");
++            return value;
++        }
+     }
+ }
