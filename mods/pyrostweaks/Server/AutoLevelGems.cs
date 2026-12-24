@@ -15,6 +15,7 @@ public sealed class AutoLevelGemsTweak : ITweak
     const string SaveKey = "autolevelgems.marks";
     const long ShiftWindowMs = 1500;     // a Shift+click counts for the next gem click within this time
     const double CheckSeconds = 0.5;      // how often marked gems are checked
+    const double NextGemSeconds = 0.25;   // the wait after a level-up: each recomputes the player's stats and skills (~50 ms), so one a check
     const byte LockedFlag = 4;            // GemFlags bit the right-click lock sets
 
     sealed class State
@@ -22,7 +23,8 @@ public sealed class AutoLevelGemsTweak : ITweak
         public readonly Lock Gate = new();
         public long? ShiftClickAt;         // null: no Shift+click is waiting for its gem click
         public HashSet<Mark>? Marks;      // null until read from the character's saved data
-        public double SinceCheck;
+        public double UntilCheck = CheckSeconds;
+        public Mark? Last;                // the gem levelled last: the next check starts after it, so every ready gem gets its turn
     }
 
     readonly record struct Mark(uint InventoryId, uint Socket, uint GemType)
@@ -123,12 +125,14 @@ public sealed class AutoLevelGemsTweak : ITweak
         List<Mark> marks;
         lock (state.Gate)
         {
-            state.SinceCheck += seconds;
-            if (state.SinceCheck < CheckSeconds) return;
-            state.SinceCheck = 0;
+            state.UntilCheck -= seconds;
+            if (state.UntilCheck > 0) return;
+            state.UntilCheck = CheckSeconds;
             var all = MarksOf(player, state);
             if (all.Count == 0) return;
             marks = [.. all];
+            int next = state.Last is { } last ? marks.IndexOf(last) + 1 : 0;
+            marks = [.. marks.Skip(next), .. marks.Take(next)];
         }
 
         foreach (var mark in marks)
@@ -148,7 +152,13 @@ public sealed class AutoLevelGemsTweak : ITweak
             }
             // Ready (a full experience bar) and allowed (level and attribute requirements): what the "+" would do.
             if (!Game.GemLevelUpReady(player, gem) || Game.NextGemLevel(player, gem, out _) is null) continue;
+            lock (state.Gate)
+            {
+                state.Last = mark;
+                state.UntilCheck = NextGemSeconds;
+            }
             await Game.LevelUpGem(player, new InstanceItems.SocketGem(mark.InventoryId, host.Id, mark.Socket));
+            return;
         }
     }
 
