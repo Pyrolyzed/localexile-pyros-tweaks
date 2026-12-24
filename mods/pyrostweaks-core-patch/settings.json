@@ -30,6 +30,68 @@
         "enabled": {"type": "bool", "default": false, "label": "Enabled", "description": "Turns Scarab Power on or off."},
         "multiplier": {"type": "number", "default": 1, "min": 0, "max": 10, "step": 0.01, "format": "multiplier", "label": "Scarab power multiplier", "description": "Results are rounded, and at least 1 unless this is 0. Scarabs that only switch something on stay as they are, and chances still stop at 100% (some at the game's own lower limit). What makes a scarab's content harder grows too. Applies to maps opened from now on.", "when": {"enabled": true}}
       }
+    },
+    "gambling": {
+      "type": "group", "label": "Gambling",
+      "description": "What the items you gamble for gold turn out to be. Your level still limits them: nothing comes that the game would not give you.",
+      "settings": {
+        "enabled": {"type": "bool", "default": false, "label": "Enabled", "description": "Turns Gambling on or off."},
+        "magicMultiplier": {"type": "number", "default": 1, "min": 0, "max": 1000, "step": 0.01, "format": "multiplier", "label": "Magic chance multiplier", "description": "Multiplies how often an item is magic, beside rare and unique: the three together stay 100%.", "when": {"enabled": true}},
+        "rareMultiplier": {"type": "number", "default": 1, "min": 0, "max": 1000, "step": 0.01, "format": "multiplier", "label": "Rare chance multiplier", "description": "Multiplies how often an item is rare. With magic and unique at 0 every item is rare.", "when": {"enabled": true}},
+        "uniqueMultiplier": {"type": "number", "default": 1, "min": 0, "max": 1000, "step": 0.01, "format": "multiplier", "label": "Unique chance multiplier", "description": "Multiplies how often an item is unique. A kind of item whose uniques are few or rare still gives a magic or rare item for part of them; with magic and rare at 0 you get a unique whenever the kind has one for your level.", "when": {"enabled": true}},
+        "baseBias": {"type": "integer", "default": 0, "min": -100, "max": 100, "unit": "%", "label": "Base type bias", "description": "Makes higher (or, below 0, lower) level base types likelier. At 100 every item has the highest base type your gamble can give. Unique items keep the base they have.", "when": {"enabled": true}},
+        "modifierBias": {"type": "integer", "default": 0, "min": -100, "max": 100, "unit": "%", "label": "Modifier tier bias", "description": "Makes higher (or, below 0, lower) tiers of modifiers likelier, within what the item's level allows. Which modifiers an item gets stays as random as it is. 100 always gives the best, -100 always the worst, 0 is the game's own.", "when": {"enabled": true}},
+        "valueBias": {"type": "integer", "default": 0, "min": -100, "max": 100, "unit": "%", "label": "Modifier value bias", "description": "Moves the values within each modifier's range. 100 always gives the best, -100 always the worst, 0 is the game's own.", "when": {"enabled": true}}
+      }
+    },
+    "gemPicker": {
+      "type": "group", "label": "Gem Picker",
+      "description": "Transfiguring a gem at the Divine Font opens a list of every transfigured gem of its colour, and the one you choose is what it becomes. For both crafts: the one for a transfigured version of the same gem, and the one for a random gem of the same colour. Cancelling costs nothing. The window's part takes effect when the game starts and needs DirectX 12 or Vulkan; without them the font works as usual.",
+      "settings": {
+        "enabled": {"type": "bool", "default": false, "label": "Enabled", "description": "Turns Gem Picker on or off."}
+      }
+    },
+    "jewelRadius": {
+      "type": "group", "label": "Jewel Radius",
+      "description": "Other sizes for the Small, Medium and Large radius, for every jewel that has one: Timeless Jewels are Large, Impossible Escape is Small. Thread of Hope's rings stay as they are. The sizes are distances on the passive tree. Restart the game after a change, so that the tooltips and circles fit.",
+      "settings": {
+        "enabled": {"type": "bool", "default": false, "label": "Enabled", "description": "Turns Jewel Radius on or off."},
+        "small": {"type": "integer", "default": 800, "min": 100, "max": 2400, "label": "Small", "description": "The game's own is 800.", "when": {"enabled": true}},
+        "medium": {"type": "integer", "default": 1200, "min": 100, "max": 2400, "label": "Medium", "description": "The game's own is 1200.", "when": {"enabled": true}},
+        "large": {"type": "integer", "default": 1500, "min": 100, "max": 2400, "label": "Large", "description": "The game's own is 1500. Very Large, which only Thread of Hope has, is 2000, and the client goes no further than 2400.", "when": {"enabled": true}}
+      }
+    },
+    "kingsmarchMapping": {
+      "type": "group", "label": "Kingsmarch Mapping",
+      "description": "Multiplies what your mappers bring back, by kind. 1 is the game's own amount, 0 leaves the kind out, and a fraction is a chance: 1.5 is one more half of the time. Counts for maps finished from now on. When there are more rewards than the window shows, take some and open it again.",
+      "settings": {
+        "enabled": {"type": "bool", "default": false, "label": "Enabled", "description": "Turns Kingsmarch Mapping on or off."},
+        "currency": {"type": "number", "default": 1, "min": 0, "max": 10, "step": 0.01, "format": "multiplier", "label": "Currency", "description": "Currency.", "when": {"enabled": true}},
+        "scarabs": {"type": "number", "default": 1, "min": 0, "max": 10, "step": 0.01, "format": "multiplier", "label": "Scarabs", "description": "Scarabs.", "when": {"enabled": true}},
+        "maps": {"type": "number", "default": 1, "min": 0, "max": 10, "step": 0.01, "format": "multiplier", "label": "Maps", "description": "Maps. Each one more is the same map.", "when": {"enabled": true}},
+        "equipment": {"type": "number", "default": 1, "min": 0, "max": 10, "step": 0.01, "format": "multiplier", "label": "Equipment", "description": "Magic and rare equipment. Each piece more is a new one of the same item class.", "when": {"enabled": true}},
+        "uniques": {"type": "number", "default": 1, "min": 0, "max": 10, "step": 0.01, "format": "multiplier", "label": "Unique items", "description": "Unique items. Each one more is the same unique with rolls of its own.", "when": {"enabled": true}}
+      }
+    },
+    "modifierBias": {
+      "type": "group", "label": "Modifier Bias",
+      "description": "How good the modifiers are that currency, the crafting bench and drops give your equipment, jewels and flasks. A tier bias makes higher tiers likelier, within what the item's level allows; a value bias moves the values within each modifier's range. 100 always gives the best, -100 always the worst, 0 is the game's own. Maps and the like are not touched. While Roll Bias has a bias for unique modifiers, that one counts for unique items.",
+      "settings": {
+        "enabled": {"type": "bool", "default": false, "label": "Enabled", "description": "Turns Modifier Bias on or off."},
+        "divineValues": {"type": "integer", "default": 0, "min": -100, "max": 100, "unit": "%", "label": "Divine Orb: values", "description": "The values a Divine Orb rolls.", "when": {"enabled": true}},
+        "blessedValues": {"type": "integer", "default": 0, "min": -100, "max": 100, "unit": "%", "label": "Blessed Orb: values", "description": "The implicit values a Blessed Orb rolls.", "when": {"enabled": true}},
+        "benchValues": {"type": "integer", "default": 0, "min": -100, "max": 100, "unit": "%", "label": "Crafting bench: values", "description": "The values of modifiers crafted at the bench.", "when": {"enabled": true}},
+        "exaltedTiers": {"type": "integer", "default": 0, "min": -100, "max": 100, "unit": "%", "label": "Exalted Orb: tiers", "description": "The tier of the modifier an Exalted Orb adds, the influenced, Eldritch, Tainted and Foulborn ones too.", "when": {"enabled": true}},
+        "exaltedValues": {"type": "integer", "default": 0, "min": -100, "max": 100, "unit": "%", "label": "Exalted Orb: values", "description": "The values of that modifier.", "when": {"enabled": true}},
+        "regalTiers": {"type": "integer", "default": 0, "min": -100, "max": 100, "unit": "%", "label": "Regal Orb: tiers", "description": "The tier of the modifier a Regal Orb adds, a Foulborn one too.", "when": {"enabled": true}},
+        "regalValues": {"type": "integer", "default": 0, "min": -100, "max": 100, "unit": "%", "label": "Regal Orb: values", "description": "The values of that modifier.", "when": {"enabled": true}},
+        "augmentationTiers": {"type": "integer", "default": 0, "min": -100, "max": 100, "unit": "%", "label": "Orb of Augmentation: tiers", "description": "The tier of the modifier an Orb of Augmentation adds, a Foulborn one too.", "when": {"enabled": true}},
+        "augmentationValues": {"type": "integer", "default": 0, "min": -100, "max": 100, "unit": "%", "label": "Orb of Augmentation: values", "description": "The values of that modifier.", "when": {"enabled": true}},
+        "dropTiers": {"type": "integer", "default": 0, "min": -100, "max": 100, "unit": "%", "label": "Drops: tiers", "description": "The tiers of the modifiers on magic and rare items that monsters, chests and bosses drop.", "when": {"enabled": true}},
+        "dropValues": {"type": "integer", "default": 0, "min": -100, "max": 100, "unit": "%", "label": "Drops: values", "description": "The values on dropped items, unique ones too.", "when": {"enabled": true}},
+        "otherTiers": {"type": "integer", "default": 0, "min": -100, "max": 100, "unit": "%", "label": "Other crafting: tiers", "description": "The tiers from every other currency (Chaos, Alchemy, Alteration, essences, fossils and so on) and from Harvest.", "when": {"enabled": true}},
+        "otherValues": {"type": "integer", "default": 0, "min": -100, "max": 100, "unit": "%", "label": "Other crafting: values", "description": "The values from every other currency and from Harvest.", "when": {"enabled": true}}
+      }
     }
   }
 }

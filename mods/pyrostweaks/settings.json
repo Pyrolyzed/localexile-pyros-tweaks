@@ -1,6 +1,7 @@
 {
   "version": 1,
   "settings": {
+    "language": {"type": "choice", "default": "en", "options": [{"value": "en", "label": "English"}, {"value": "zh-Hans", "label": "简体中文"}], "label": "Language / 语言", "description": "The language of these settings and of what the mod says in the game. Save it with LocalExile running, then open the settings again. 设置界面和模组游戏内文本的语言。请在 LocalExile 运行时保存，然后重新打开设置。"},
     "autoLevelGems": {
       "type": "group", "label": "Auto-Level Gems",
       "description": "Shift+click a gem's level-up arrow and that gem levels up by itself from then on, whenever it is ready. Locking the gem (right-click the arrow) stops it; /autolevel lists or clears the marks. The client half's part takes effect when the game restarts.",
@@ -295,6 +296,17 @@
         "threePassives": {"type": "integer", "default": 25, "min": 0, "max": 10000, "label": "3 passives", "description": "Weight of a Voices with 3 added small passives (the game: 25).", "when": {"enabled": true}},
         "fivePassives": {"type": "integer", "default": 300, "min": 0, "max": 10000, "label": "5 passives", "description": "Weight of a Voices with 5 added small passives (the game: 300).", "when": {"enabled": true}},
         "sevenPassives": {"type": "integer", "default": 670, "min": 0, "max": 10000, "label": "7 passives", "description": "Weight of a Voices with 7 added small passives (the game: 670).", "when": {"enabled": true}}
+      }
+    },
+    "kingsmarchShipping": {
+      "type": "group", "label": "Kingsmarch Shipping",
+      "description": "Multiplies what your shipments bring back, by kind. 1 is the game's own amount, 0 leaves the kind out, and a fraction is a chance: 1.5 is one more half of the time. Counts for shipments that come back from now on. When there are more rewards than the window shows, take some and open it again.",
+      "settings": {
+        "enabled": {"type": "bool", "default": false, "label": "Enabled", "description": "Turns Kingsmarch Shipping on or off."},
+        "currency": {"type": "number", "default": 1, "min": 0, "max": 10, "step": 0.01, "format": "multiplier", "label": "Currency", "description": "Currency that is no tattoo or runegraft.", "when": {"enabled": true}},
+        "tattoos": {"type": "number", "default": 1, "min": 0, "max": 10, "step": 0.01, "format": "multiplier", "label": "Tattoos and runegrafts", "description": "Tattoos from the Karui ports, runegrafts from the others.", "when": {"enabled": true}},
+        "equipment": {"type": "number", "default": 1, "min": 0, "max": 10, "step": 0.01, "format": "multiplier", "label": "Equipment", "description": "Magic and rare equipment. Each piece more is a new one of the same item class.", "when": {"enabled": true}},
+        "uniques": {"type": "number", "default": 1, "min": 0, "max": 10, "step": 0.01, "format": "multiplier", "label": "Unique items", "description": "Unique items, the special ones of some ports too. Each one more is the same unique with rolls of its own.", "when": {"enabled": true}}
       }
     }
   }

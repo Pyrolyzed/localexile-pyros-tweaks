@@ -1,15 +1,18 @@
 # Pyro's Tweaks
 
+English | [简体中文](README.zh-Hans.md)
+
 Pyrolyzed's LocalExile tweaks in one mod. Each feature has its own section in Waypoint's settings, with an
 **Enabled** switch and its own options. Every feature starts off, and every option starts at the game's own value,
-so installing the mod changes nothing until you turn something on.
+so installing the mod changes nothing until you turn something on. The settings and what the mod says in game are in
+English or Simplified Chinese: pick it under **Language** with LocalExile running, save, and open the settings again.
 
 It comes as two mods; install one of them:
 
 | Mod in Waypoint | Core patches | Features |
 |---|---|---|
 | **Pyro's Tweaks** | none | all below, except the ones marked *Core Patch* |
-| **Pyro's Tweaks Core Patch** | two | all |
+| **Pyro's Tweaks Core Patch** | three | all |
 
 Both need LocalExile `main` with LocalExile#2549 (merged 2026-12-22), or a release after 0.9.1.
 
@@ -22,6 +25,8 @@ Both need LocalExile `main` with LocalExile#2549 (merged 2026-12-22), or a relea
 | Fireball Return Explosion | A returning Fireball (Nimis) explodes where it hits and again at the end of its return, as before 3.21 |
 | Foulborn Affinity | A Foulborn stash tab affinity: Ctrl + click sends Foulborn uniques to that tab |
 | Gamble Prices by Character Level | Gold gambling priced by the current character's level |
+| Gambling (*Core Patch*) | Multipliers for how often a gambled item is magic, rare or unique, and biases toward higher (or lower) base types, modifier tiers and values, within your level |
+| Gem Picker (*Core Patch*) | Transfiguring a gem at the Divine Font opens a window with every transfigured gem of its colour, and it becomes the one you pick. For both the "same gem" and the "same colour" craft. Needs DirectX 12 or Vulkan; without them the font works as usual |
 | Gold Pickup Radius | Multiplies how far away gold is picked up by itself |
 | Genesis Tree 3.27 | The Genesis Tree's 52 nerfed nodes at their 3.27 values, more points per sub-tree |
 | Hide Phasing Visual | Phasing without its blue effect on the character; the buff icon stays |
@@ -29,8 +34,12 @@ Both need LocalExile `main` with LocalExile#2549 (merged 2026-12-22), or a relea
 | Ignore Attribute Requirements | Items and gems ask for no attributes; attributes keep their bonuses |
 | Ignore Level Requirements | Items and gems ask for no character level (Foreknowledge's effect for everyone) |
 | Item Quantity and Rarity | A flat amount and a multiplier for every area's item quantity and rarity, campaign and maps |
+| Jewel Radius (*Core Patch*) | Other sizes for the Small, Medium and Large radius of passive tree jewels (the game: 800, 1200, 1500; at most 2400). Thread of Hope's rings stay |
+| Kingsmarch Mapping (*Core Patch*) | Multiplies the currency, scarabs, maps, equipment and uniques your mappers bring back |
+| Kingsmarch Shipping | Multiplies the currency, tattoos and runegrafts, equipment and uniques your shipments bring back |
 | League Level Gate | How many levels above a campaign area you may be and still find Mercenaries (the game: 10; the only mechanic LocalExile gates by level) |
 | Map Reveal Radius | Multiplies how far around you the map is revealed, and how far away its icons show |
+| Modifier Bias (*Core Patch*) | Biases modifier tiers and values toward the best (or worst), each on its own: Divine, Blessed, Exalted, Regal and Augmentation Orbs, the crafting bench, drops, and all other crafting |
 | Monster Multipliers (*Core Patch*) | Every hostile monster's damage, life and energy shield, attack and cast speed, resistances, evasion and armour: normal, magic, rare, unique and bosses |
 | More Loot | More maps, scarabs, divination cards, currency, gold and Atlas drops (maps and scarabs), multiplying with the maps' own |
 | Pack Scaling | Pack count, pack size, magic and rare monsters: multipliers and flat amounts |
@@ -46,7 +55,15 @@ Both need LocalExile `main` with LocalExile#2549 (merged 2026-12-22), or a relea
 | Voices Passives | The weights of a Voices' 1, 3, 5 or 7 added passives |
 
 Server changes apply when a setting is saved (the mod reloads). Client changes (tooltips, unlocked tiers, the Foulborn
-tab setting, the Phasing visual, Auto-Level Gems' Shift+click, Map Reveal Radius) apply at the next game start.
+tab setting, the Phasing visual, Auto-Level Gems' Shift+click, Map Reveal Radius, Jewel Radius' tooltips and circles)
+apply at the next game start.
+
+Good to know:
+
+- **Kingsmarch**: the reward window shows a limited number of rewards. The rest stays stored: take some and open it again.
+  Shipping also has LocalExile's own `shippingRewardMultiplier` setting; the two multiply.
+- **Modifier Bias and Roll Bias**: while Roll Bias' setting for unique modifiers is not 0, it decides unique items' values.
+- **Jewel Radius**: one size can come out one smaller than you set, because the client tells sizes apart by their number.
 
 It replaces the separate mods AutoLevelGems, CosmeticTiers, ExperienceMultiplier, FoulbornAffinity,
 GambleCharacterLevel, Genesis327, PackScaling, PassiveMultiplier and StashLimits: uninstall those first.
@@ -59,6 +76,10 @@ GambleCharacterLevel, Genesis327, PackScaling, PassiveMultiplier and StashLimits
 
      ```powershell
      Get-ChildItem 'D:\Games\LocalExile\My Mods\PyrosTweaks\core-patch\monster-*.patch' | ForEach-Object { git apply $_.FullName }
+     ```
+
+     ```powershell
+     git apply 'D:\Games\LocalExile\My Mods\PyrosTweaks\core-patch\item-roll-hooks-2.patch'
      ```
 
      ```powershell
@@ -93,6 +114,7 @@ Bump the version in the mod's `mod.json` (`mods/pyrostweaks` or `mods/pyrostweak
 
 | Patch | Adds | For |
 |---|---|---|
+| `item-roll-hooks-2` | `ItemRollScope` (`ValueHook`, `AffixHook`), `GameEvents.GambleRolls`, `RadiusJewelCatalogue.RadiusHook`, `Item.SentModsOf`, `GameHooks.GemTransfiguration`, the `settlers_mapping` reward pool | Gambling, Modifier Bias, Jewel Radius, Gem Picker, Kingsmarch Mapping |
 | `monster-ground-damage` | Boss fights' own ground and beam damage follows `MonsterScaling.Damage` | Monster Multipliers |
 | `monster-scarab-hiveblood-hooks` | `GameHooks.MonsterStatsComposed`, `MonsterScaling`, `MapRunCatalog.ScarabStatHook`, `BreachHiveblood.GainHook`, `CapacityHook` | Monster Multipliers, Scarab Power, Hiveblood |
 | `stash-league-layout` | a new league's stash copies Standard's tab layout; `AccountStash.UpgradeToPremium` | (optional, no feature needs it) |

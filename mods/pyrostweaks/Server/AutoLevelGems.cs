@@ -9,6 +9,7 @@
 using System.Runtime.CompilerServices;
 using AutoLevelGemsShared;
 using GameServer.Core.Protocol.Instance;
+using PyrosTweaksShared;
 
 public sealed class AutoLevelGemsTweak : ITweak
 {
@@ -54,7 +55,7 @@ public sealed class AutoLevelGemsTweak : ITweak
 
         GameEvents.GemLevelUpClicked.Add(id, OnGemClicked);
         GameEvents.AreaTick.Add(id, GameEvents.Always(Tick));
-        GameEvents.Command(id, "autolevel", "/autolevel [clear]: lists the gems that level up by themselves, or unmarks them all",
+        GameEvents.Command(id, "autolevel", Texts.Of("/autolevel [clear]: lists the gems that level up by themselves, or unmarks them all"),
             OnCommand, "clear");
         mod.Log("Auto-Level Gems: loaded.");
     }
@@ -115,7 +116,7 @@ public sealed class AutoLevelGemsTweak : ITweak
             Save(player, marks);
         }
         string name = Game.ItemsFor(player).GemName(gem);
-        await Reply(player, added ? $"{name} now levels up by itself." : $"{name} no longer levels up by itself.");
+        await Reply(player, Texts.Of(added ? "{0} now levels up by itself." : "{0} no longer levels up by itself.", name));
         _log($"Auto-Level Gems: {name} (inventory {click.InventoryId} socket {click.Socket}) {(added ? "marked" : "unmarked")}");
     }
 
@@ -147,7 +148,7 @@ public sealed class AutoLevelGemsTweak : ITweak
                     var all = MarksOf(player, state);
                     if (all.Remove(mark)) Save(player, all);
                 }
-                await Reply(player, $"{name} is locked and no longer levels up by itself.");
+                await Reply(player, Texts.Of("{0} is locked and no longer levels up by itself.", name));
                 continue;
             }
             // Ready (a full experience bar) and allowed (level and attribute requirements): what the "+" would do.
@@ -178,12 +179,12 @@ public sealed class AutoLevelGemsTweak : ITweak
         }
         if (args is ["clear", ..])
         {
-            await Reply(player, $"Unmarked {marks.Count} gem(s).");
+            await Reply(player, Texts.Of("Unmarked {0} gem(s).", marks.Count));
             return;
         }
         if (marks.Count == 0)
         {
-            await Reply(player, "No gem levels up by itself. Shift+click a gem's level-up arrow to mark it.");
+            await Reply(player, Texts.Of("No gem levels up by itself. Shift+click a gem's level-up arrow to mark it."));
             return;
         }
         foreach (var mark in marks)
@@ -191,8 +192,8 @@ public sealed class AutoLevelGemsTweak : ITweak
             var gem = GemAt(player, mark.InventoryId, mark.Socket, out _);
             string what = gem is not null && gem.TypeHash == mark.GemType
                 ? Game.ItemsFor(player).GemName(gem)
-                : "(gem not in that socket now)";
-            await Reply(player, $"{what}: inventory {mark.InventoryId}, socket {mark.Socket}");
+                : Texts.Of("(gem not in that socket now)");
+            await Reply(player, Texts.Of("{0}: inventory {1}, socket {2}", what, mark.InventoryId, mark.Socket));
         }
     }
 

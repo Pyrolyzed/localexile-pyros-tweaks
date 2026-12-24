@@ -1,9 +1,9 @@
 {
   "id": "pyrostweaks",
   "name": "Pyro's Tweaks",
-  "description": "Pyrolyzed's tweaks in one mod, each with its own on/off switch and settings section: Auto-Level Gems, Chain Proliferation, Cosmetic Tiers Unlocked, Experience Multiplier, Fireball Return Explosion, Foulborn Affinity, Gamble Prices by Character Level, Gold Pickup Radius, Genesis Tree 3.27, Hide Phasing Visual, Ignore Attribute Requirements, Ignore Level Requirements, Item Quantity and Rarity, League Level Gate, Map Reveal Radius, More Loot, Pack Scaling, Passive Multiplier, 3.30 Rarity, Restored Nerfs, Retaliation Cooldown, Roll Bias, Shotgunning, Stash Limits, Trigger Cooldowns and Voices Passives. Needs no core patches, only LocalExile main with LocalExile#2549 (merged 2026-12-22) or a release after 0.9.1, and the LECE client half. Install this one or Pyro's Tweaks Core Patch, not both.",
+  "description": "Pyrolyzed's tweaks in one mod, each with its own on/off switch and settings section: Auto-Level Gems, Chain Proliferation, Cosmetic Tiers Unlocked, Experience Multiplier, Fireball Return Explosion, Foulborn Affinity, Gamble Prices by Character Level, Gold Pickup Radius, Genesis Tree 3.27, Hide Phasing Visual, Ignore Attribute Requirements, Ignore Level Requirements, Item Quantity and Rarity, Kingsmarch Shipping, League Level Gate, Map Reveal Radius, More Loot, Pack Scaling, Passive Multiplier, 3.30 Rarity, Restored Nerfs, Retaliation Cooldown, Roll Bias, Shotgunning, Stash Limits, Trigger Cooldowns and Voices Passives. Settings in English and Simplified Chinese (设置支持简体中文). Needs no core patches, only LocalExile main with LocalExile#2549 (merged 2026-12-22) or a release after 0.9.1, and the LECE client half. Install this one or Pyro's Tweaks Core Patch, not both.",
   "author": "Pyrolyzed",
-  "version": "1.4.2",
+  "version": "1.5.0",
   "compatibleClientVersions": ["0.9.1-main.202612221910"],
   "kind": "feature",
   "depends": ["Game", "Breach"],
@@ -12,7 +12,7 @@
   "nativeClient": {
     "required": false,
     "depends": [],
-    "sdkVersionRange": ">=1.6.0 <2.0.0",
+    "sdkVersionRange": ">=1.7.0 <2.0.0",
     "supportedBuilds": ["3.29.3d", "3.29.3c"],
     "assembly": "pyrostweaks.Client.dll",
     "overlays": [],

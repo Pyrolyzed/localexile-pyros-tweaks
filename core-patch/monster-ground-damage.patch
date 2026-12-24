@@ -471,10 +471,10 @@ index 74ea6cd..bdad787 100644
          var exposures = new Dictionary<uint, ArenaHazards.Exposure>();
          var contacts = new Dictionary<uint, double>();
 diff --git a/Modules/Core/Game/Monster/MonsterKits.cs b/Modules/Core/Game/Monster/MonsterKits.cs
-index a892552..af20243 100644
+index 5085c96e6..64ec50106 100644
 --- a/Modules/Core/Game/Monster/MonsterKits.cs
 +++ b/Modules/Core/Game/Monster/MonsterKits.cs
-@@ -1015,7 +1015,7 @@ public static class MonsterKits
+@@ -1028,7 +1028,7 @@ public static class MonsterKits
              && m.Effects[Stat.MonsterGroundEffectOnDeathBaseDurationMs] is > 0 and var fireMs
              && GroundKindOf("Fire") is { } fireGround && m.Attack is { } baseAttack)
          {
@@ -483,10 +483,10 @@ index a892552..af20243 100644
              if (damagePerMinute > 0)
                  await PlaceHostileGround(player, id, fireGround,
                      new Dictionary<uint, int> { [Stat.BaseFireDamageTakenPerMinute] = damagePerMinute },
-@@ -1092,7 +1092,7 @@ public static class MonsterKits
+@@ -1106,7 +1106,7 @@ public static class MonsterKits
                      // One shared patch per corpse, including replay for players returning to the area.
-                     if (GroundKindOf(pool.Type, pool.ArtVariation) is { } blood)
-                         await PlaceHostileGroundBatch(player, [(blood, MonsterDamageSuppressed(m, AreaTime(player))
+                     if (GroundKindOf(pool.Type, pool.ArtVariation) is { } kind)
+                         await PlaceHostileGroundBatch(player, [(kind, MonsterDamageSuppressed(m, AreaTime(player))
 -                            ? EmptyStats : pool.Stats, at, scaledRadius)], pool.Seconds);
 +                            ? EmptyStats : MonsterScaling.Ground(m, pool.Stats), at, scaledRadius)], pool.Seconds);
                      continue;

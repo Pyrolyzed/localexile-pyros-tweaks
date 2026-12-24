@@ -1,0 +1,894 @@
+diff --git a/Modules/Core/Content/Deepwater/DeepwaterCrafting.cs b/Modules/Core/Content/Deepwater/DeepwaterCrafting.cs
+index a7d28456e..fec81e047 100644
+--- a/Modules/Core/Content/Deepwater/DeepwaterCrafting.cs
++++ b/Modules/Core/Content/Deepwater/DeepwaterCrafting.cs
+@@ -615,6 +615,7 @@ public static class DeepwaterCrafting
+         UniqueCatalog uniques, ItemDrops drops, ItemCatalog.BaseType currencyType, Item? target,
+         ItemCatalog.BaseType? targetType, Random random, Item? currency, Func<Item, Random, Item?>? veiled)
+     {
++        using var source = ItemRollScope.Enter(currencyType.Id);
+         if (target is null)
+             return ApplyCraftCurrencyCore(catalog, rolls, essences, uniques, drops, currencyType, target, targetType, random, currency, veiled);
+         string? action = catalog.CurrencyAction(currencyType);
+diff --git a/Modules/Core/Content/Harvest/HarvestCrafting.cs b/Modules/Core/Content/Harvest/HarvestCrafting.cs
+index a45dc5bb6..b5201ee63 100644
+--- a/Modules/Core/Content/Harvest/HarvestCrafting.cs
++++ b/Modules/Core/Content/Harvest/HarvestCrafting.cs
+@@ -194,6 +194,7 @@ public sealed class HarvestCrafting
+     {
+         if (ByHash(hash) is not { } recipe || !recipe.Supported || !recipe.InMode(_hardMode)) return null;
+         if (ScaledCosts(recipe, item) is not { } costs) return null;
++        using var source = ItemRollScope.Enter(ItemRollScope.Harvest);
+         return recipe.Operation switch
+         {
+             Operation.ReforgeTag or Operation.ReforgeAffinity or Operation.AugmentTag or Operation.Convert =>
+diff --git a/Modules/Core/Content/Settlers/Operations/VillageMappingService.cs b/Modules/Core/Content/Settlers/Operations/VillageMappingService.cs
+index b9c160db6..cdee9b5c5 100644
+--- a/Modules/Core/Content/Settlers/Operations/VillageMappingService.cs
++++ b/Modules/Core/Content/Settlers/Operations/VillageMappingService.cs
+@@ -633,7 +633,7 @@ public sealed class VillageMappingService(IOperationsHost host)
+             }
+         }
+ 
+-        var loot = GenerateMapRunLoot(player, summary.MapTier, summary.MapIIQ, completionPct, rng);
++        var loot = MapRunRewards(player, deviceIdx, summary.MapTier, summary.MapIIQ, completionPct, rng);
+         OperationsSubsystem.Rewards.AddRewards(account, league, VillageRewardsService.SourceMapping, deviceIdx, loot, ItemsFor(player).Mods);
+ 
+         var nextCompletions = summary.CompletionPercents.Append(completionPct).TakeLast(12).ToArray();
+@@ -672,6 +672,7 @@ public sealed class VillageMappingService(IOperationsHost host)
+             await OperationsSubsystem.Rewards.SyncRewardVisibilityAsync(player);
+         }
+ 
++        await ClearIfNoRewardsAsync(player, account, league, deviceIdx);
+         if (pauseAfter) return false;
+         return await TryStartNextMapAsync(player, account, league, deviceIdx, clearPause: false);
+     }
+@@ -690,6 +691,17 @@ public sealed class VillageMappingService(IOperationsHost host)
+         uint? goldSpentAfter = null;
+         bool lackedGold = false;
+ 
++        // The rewards are rolled before the transaction: RewardPool subscribers must not run under the town's lock.
++        var kidnapped = host.ReadSnapshot(account, league)?.MapDevices
++            .FirstOrDefault(d => d.DeviceIndex == devIdx && d.BossAmbushPending && d.State == DeviceStateKidnapped);
++        if (kidnapped is null) return false;
++        List<Item> Loot(string summaryJson, Func<int, int, List<Item>> roll)
++        {
++            var s = ParseSummary(summaryJson);
++            return roll(Math.Clamp(s.MapTier, 1, 17), s.MapIIQ + (rescueBonus ? 60 : 0));
++        }
++        var planned = Loot(kidnapped.SummaryJson, (tier, iiq) => MapRunRewards(player, devIdx, tier, iiq, 100, Random.Shared));
++
+         host.WithTownTransaction(account, league, () =>
+         {
+             var dev = host.ReadSnapshot(account, league)?.MapDevices
+@@ -724,8 +736,9 @@ public sealed class VillageMappingService(IOperationsHost host)
+ 
+             if (summary is not null)
+             {
+-                int tier = Math.Clamp(summary.MapTier, 1, 17);
+-                var loot = GenerateMapRunLoot(player, tier, summary.MapIIQ + (rescueBonus ? 60 : 0), 100, Random.Shared);
++                // Another map's rewards if the device changed since they were rolled.
++                var loot = dev.SummaryJson == kidnapped.SummaryJson ? planned
++                    : Loot(dev.SummaryJson, (tier, iiq) => GenerateMapRunLoot(player, tier, iiq, 100, Random.Shared));
+                 OperationsSubsystem.Rewards.AddRewards(account, league, VillageRewardsService.SourceMapping, devIdx, loot, ItemsFor(player).Mods);
+             }
+         });
+@@ -733,7 +746,10 @@ public sealed class VillageMappingService(IOperationsHost host)
+         if (lackedGold) { onInsufficientGold?.Invoke(); return false; }
+         if (goldSpentAfter is uint left) onPlayerGoldSpent?.Invoke(left);
+         if (summary is not null)
++        {
+             player.Instance?.ContentState.TryRemove($"settlers.bandit.portal.{devIdx}", out _);
++            await ClearIfNoRewardsAsync(player, account, league, devIdx);
++        }
+ 
+         if (OperationsSubsystem.IsVillageArea(player))
+         {
+@@ -746,6 +762,28 @@ public sealed class VillageMappingService(IOperationsHost host)
+         return summary is not null;
+     }
+ 
++    // Completed maps leave with the last reward: when a mod's change left none at all, there is nothing to claim them with.
++    async Task ClearIfNoRewardsAsync(Player player, string account, string league, int deviceIdx)
++    {
++        if (!OperationsSubsystem.Rewards.HasAnyRewards(account, league, VillageRewardsService.SourceMapping, deviceIdx))
++            await OnRewardsEmptiedAsync(player, deviceIdx);
++    }
++
++    /// <summary>A completed run's rewards, after the mods that change them (<see cref="GameEvents.RewardPool"/>, pool
++    /// "settlers_mapping", with every reward of the run). Not under the town's lock. A ransom that turns out unpaid drops
++    /// them again, as a ship's does.</summary>
++    static List<Item> MapRunRewards(Player player, int deviceIdx, int tier, int mapIIQ, int completionPct, Random rng)
++    {
++        var loot = GenerateMapRunLoot(player, tier, mapIIQ, completionPct, rng);
++        GameEvents.RunRewardPool(new RewardPoolRoll(player, "settlers_mapping", loot, new Dictionary<string, string>(StringComparer.Ordinal)
++        {
++            ["device"] = deviceIdx.ToString(System.Globalization.CultureInfo.InvariantCulture),
++            ["tier"] = tier.ToString(System.Globalization.CultureInfo.InvariantCulture),
++            ["completion"] = completionPct.ToString(System.Globalization.CultureInfo.InvariantCulture),
++        }));
++        return loot;
++    }
++
+     static List<Item> GenerateMapRunLoot(Player player, int tier, int mapIIQ, int completionPct, Random rng)
+     {
+         var catalog = ItemsFor(player);
+diff --git a/Modules/Core/Game/Item/Items.cs b/Modules/Core/Game/Item/Items.cs
+index 002023872..10872cd5b 100644
+--- a/Modules/Core/Game/Item/Items.cs
++++ b/Modules/Core/Game/Item/Items.cs
+@@ -3143,7 +3143,10 @@ public static partial class Game
+         var catalog = ItemsFor(player);
+         if (catalog.ByHash(currency.TypeHash) is { } type
+             && CurrencyEffects.IsResonatorAction(catalog.CurrencyAction(type)))
++        {
++            using var source = ItemRollScope.Enter(type.Id);
+             return CurrencyEffects.Resonator(currency, target, catalog, RollsFor(player), random);
++        }
+         return CurrencyResult(player, target, currency.TypeHash, random);
+     }
+ 
+@@ -3153,8 +3156,9 @@ public static partial class Game
+     /// spends strands.</summary>
+     public static Item? CurrencyResult(Player player, Item target, uint currencyTypeHash, Random random)
+     {
+-        string? action = target.MemoryStrands > 0 && ItemsFor(player).ByHash(currencyTypeHash) is { } type
+-            ? ItemsFor(player).CurrencyAction(type) : null;
++        var type = ItemsFor(player).ByHash(currencyTypeHash);
++        using var source = ItemRollScope.Enter(type?.Id ?? "");
++        string? action = target.MemoryStrands > 0 && type is not null ? ItemsFor(player).CurrencyAction(type) : null;
+         if (action is null) return CurrencyEffect(player, target, currencyTypeHash, random);
+         return MemoryStrands.Craft(target, action, random, () => CurrencyEffect(player, target, currencyTypeHash, random));
+     }
+diff --git a/Modules/Core/Game/Modding/GameHooks.cs b/Modules/Core/Game/Modding/GameHooks.cs
+index dc8a622ac..778a04d42 100644
+--- a/Modules/Core/Game/Modding/GameHooks.cs
++++ b/Modules/Core/Game/Modding/GameHooks.cs
+@@ -231,4 +231,27 @@ public static class GameHooks
+             });
+         return Math.Clamp(radius, 0, MaxGoldAutoLootRadius);
+     }
++
++    /// <summary>A gem at the Divine Font about to be transfigured by a craft that rolls the result (the same gem's, or a
++    /// random one of its colour): a subscriber that returns true lets the player choose instead and commits the choice
++    /// later (<see cref="GemTransfigurationOffer.Commit"/>); until then nothing is spent. The first to take it wins; with
++    /// none, the craft rolls as usual.</summary>
++    public static readonly GameEvent<Func<Player, GemTransfigurationOffer, bool>> GemTransfiguration = new();
++
++    internal static bool RunGemTransfiguration(Player player, GemTransfigurationOffer offer)
++    {
++        foreach (var (owner, run) in GemTransfiguration.Subscribers(player))
++        {
++            bool taken = false;
++            if (GameEventOwners.Guard(owner, nameof(GemTransfiguration), () => taken = run(player, offer)) && taken) return true;
++        }
++        return false;
++    }
+ }
++
++/// <summary>What <see cref="GameHooks.GemTransfiguration"/> offers. <paramref name="Results"/> has every transfigured gem of the
++/// source's colour, with its quality and experience, and whether the craft itself could give it (the same-gem craft
++/// gives only the gem's own). <paramref name="Commit"/> replaces the gem with one of them and spends the use; false when
++/// it no longer can (another gem in the slot, the craft used, the font closed).</summary>
++public sealed record GemTransfigurationOffer(Item Source, bool SameGem, IReadOnlyList<(Item Item, bool CraftResult)> Results,
++    Func<Item, Task<bool>> Commit);
+diff --git a/Modules/Core/NPC/Vendors/Gambling.cs b/Modules/Core/NPC/Vendors/Gambling.cs
+index a3ddc2ff8..e5192f801 100644
+--- a/Modules/Core/NPC/Vendors/Gambling.cs
++++ b/Modules/Core/NPC/Vendors/Gambling.cs
+@@ -206,18 +206,28 @@ static class Gambling
+         int itemLevel = ItemLevel(characterLevel, random);
+         var bases = Bases(items, kind).Where(t => t.DropLevel <= itemLevel).ToList();
+         if (bases.Count == 0) return null;
+-        if (random.NextDouble() < UniqueChance(characterLevel) && Unique(player, bases, itemLevel, random) is { } unique) return unique;
+-        var type = PickWeighted(bases, BaseWeight, random)!;
+-        var rarity = random.NextDouble() < RareChance(itemLevel) ? ItemRarity.Rare : ItemRarity.Magic;
++        var roll = new GambleRoll(player, characterLevel, itemLevel, bases)
++        {
++            UniqueChance = UniqueChance(characterLevel),
++            UniquePoolWeight = DropsFor(player).EffectiveUniquePoolWeightCap(),
++            RareChance = RareChance(itemLevel),
++            BaseWeights = [.. bases.Select(BaseWeight)],
++        };
++        GameEvents.RunGambleRoll(roll);
++        using var source = ItemRollScope.Enter(ItemRollScope.Gamble);
++        if (random.NextDouble() < roll.UniqueChance && Unique(player, bases, itemLevel, roll.UniquePoolWeight, random) is { } unique) return unique;
++        var weights = bases.Zip(roll.BaseWeights).ToDictionary(p => p.First, p => p.Second);
++        var type = PickWeighted(bases, b => weights[b], random) ?? PickWeighted(bases, BaseWeight, random)!;
++        var rarity = random.NextDouble() < roll.RareChance ? ItemRarity.Rare : ItemRarity.Magic;
+         var item = ItemCatalog.Create(type, random: random) with { ItemLevel = (byte)itemLevel };
+         item = Sockets(items, type, item, itemLevel, random);
+         return Affixes(RollsFor(player), type, item, rarity, random) with { Identified = true };
+     }
+ 
+     /// <summary>A unique of these bases at this item level, each weighted by its rarity (<see cref="ItemDrops.UniqueWeight"/>).
+-    /// When the eligible pool's total weight is below <see cref="ItemDrops.EffectiveUniquePoolWeightCap()"/> (~0.967x T5),
+-    /// the remainder rolls no unique (poewiki "Analysis of gold gambling").</summary>
+-    static Item? Unique(Player player, List<ItemCatalog.BaseType> bases, int itemLevel, Random random)
++    /// When the eligible pool's total weight is below <paramref name="poolWeight"/>
++    /// (<see cref="ItemDrops.EffectiveUniquePoolWeightCap()"/>, ~0.967x T5), the remainder rolls no unique (poewiki "Analysis of gold gambling").</summary>
++    static Item? Unique(Player player, List<ItemCatalog.BaseType> bases, int itemLevel, double poolWeight, Random random)
+     {
+         var ids = bases.Select(b => b.Id).ToHashSet(StringComparer.Ordinal);
+         var drops = DropsFor(player);
+@@ -225,7 +235,7 @@ static class Gambling
+         // The effective drop level (ItemDrops): a unique cannot be gambled below it, so a level-10 character cannot roll a
+         // Mageblood or a Headhunter off their Belt3/Belt4 bases (unique_items item_level 86, unique_drop_levels 75).
+         var eligible = uniques.All.Where(u => ids.Contains(u.BaseTypeId) && drops.IsDropEligibleUnique(u, itemLevel)).ToList();
+-        if (PickCappedWeighted(eligible, u => drops.UniqueWeight(u.Name), drops.EffectiveUniquePoolWeightCap(), random) is not { } chosen)
++        if (PickCappedWeighted(eligible, u => drops.UniqueWeight(u.Name), poolWeight, random) is not { } chosen)
+             return null;
+         return uniques.Create(chosen with { ItemLevel = (byte)itemLevel }, random) is { } item ? item with { Identified = true } : null;
+     }
+diff --git a/Modules/Core/World/QuestObjects/Rules.DivineFont.cs b/Modules/Core/World/QuestObjects/Rules.DivineFont.cs
+index e0c9bdb3c..6d32797cf 100644
+--- a/Modules/Core/World/QuestObjects/Rules.DivineFont.cs
++++ b/Modules/Core/World/QuestObjects/Rules.DivineFont.cs
+@@ -296,6 +296,7 @@ static partial class QuestobjectsRules
+ 
+         if (option.Script is "change_gem_to_alternate_gem" or "change_gem_to_random_alternate_gem_of_same_colour")
+         {
++            if (!HasCraftFlag(option, "output_is_normal_gem") && OfferTransfiguration(player, session, option, slotItem, baseType, gemType)) return;
+             List<Item>? toSend = null;
+             bool blockedByOtherPending = false;
+             lock (session.Gate)
+@@ -354,15 +355,54 @@ static partial class QuestobjectsRules
+         }
+     }
+ 
++    /// <summary>Whether a mod takes the choice of the transfigured gem over (<see cref="GameHooks.GemTransfiguration"/>). It
++    /// rolls nothing and spends no use until the mod's choice is committed.</summary>
++    static bool OfferTransfiguration(Player player, DivineFontSession session, DivineFontOption option, InventoryItem gem,
++        ItemCatalog.BaseType baseType, ItemCatalog.GemType gemType)
++    {
++        if (!GameHooks.GemTransfiguration.Any) return false;
++        lock (session.Gate)
++            if (session.RemainingUses == 0 || !session.Options.Contains(option)) return false;
++        var catalog = ItemsFor(player);
++        var results = new Dictionary<Item, bool>();   // the item, and whether the craft itself could give it
++        void Add(IEnumerable<Item> items, bool own) { foreach (var item in items) results.TryAdd(item, own); }
++        if (IsCorruptedGemCraft(option))
++            Add(CorruptedGemPool(catalog, gem.Item, gemType, HasCraftFlag(option, "input_is_alternate_gem"), normalOutput: false)
++                .Select(g => CorruptedResult(catalog, gem.Item, gemType, g.Type, g.Variant, HasCraftFlag(option, "retain_exp"))), own: true);
++        else
++        {
++            Add(BuildTransfiguredCandidates(catalog, gem.Item, baseType, gemType, option.Script == "change_gem_to_alternate_gem", int.MaxValue, AreaRng(player)), own: true);
++            Add(BuildTransfiguredCandidates(catalog, gem.Item, baseType, gemType, sameGemOnly: false, int.MaxValue, AreaRng(player)), own: false);
++        }
++        if (!results.ContainsValue(true)) return false;   // the craft itself would refuse this gem
++        return GameHooks.RunGemTransfiguration(player, new(gem.Item, option.Script == "change_gem_to_alternate_gem",
++            [.. results.Select(r => (r.Key, r.Value))],
++            async chosen =>
++            {
++                if (player.Closed || player.LeavingArea || player.PlayerLife == 0 || !results.ContainsKey(chosen)
++                    || !HasDivineFontSession(player) || !ReferenceEquals(TryGetDivineFontSession(player), session)) return false;
++                return await CommitDivineFontGem(player, session, gem, chosen, "Divine Font chosen transfigured gem", option: option);
++            }));
++    }
++
+     // A corrupted gem craft (the Labyrinth of Potential): a corrupted skill gem (a transfigured one with
+     // input_is_alternate_gem, else a normal one) becomes one random corrupted skill gem of the same colour, normal with
+     // output_is_normal_gem, else transfigured; quality stays, and experience with retain_exp.
+     static List<Item> BuildCorruptedGemCandidates(ItemCatalog catalog, Item source, ItemCatalog.GemType gemType,
+         bool alternateInput, bool normalOutput, bool retainExperience, Random rng)
++    {
++        var pool = CorruptedGemPool(catalog, source, gemType, alternateInput, normalOutput);
++        if (pool.Count == 0) return [];
++        var (type, variant) = pool[rng.Next(pool.Count)];
++        return [CorruptedResult(catalog, source, gemType, type, variant, retainExperience)];
++    }
++
++    static List<(ItemCatalog.BaseType Type, ItemCatalog.GemVariant Variant)> CorruptedGemPool(ItemCatalog catalog, Item source,
++        ItemCatalog.GemType gemType, bool alternateInput, bool normalOutput)
+     {
+         if (gemType.IsSupport || gemType.IsVaal || gemType.IsExceptional || gemType.IsAwakened
+             || gemType.Colour is < 1 or > 3 || (source.GemVariant > 0) != alternateInput) return [];
+-        List<(ItemCatalog.BaseType Type, ItemCatalog.GemVariant Variant)> pool = normalOutput
++        return normalOutput
+             ? CurrencyEffects.GemcuttersLensPool(catalog, support: false)
+                 .Where(t => catalog.Gem(t) is { } g && g.Colour == gemType.Colour
+                     && (t.Hash != source.TypeHash || source.GemVariant != 0))
+@@ -376,18 +416,21 @@ static partial class QuestobjectsRules
+                     && !g.Variant.Name.StartsWith("Vaal ", StringComparison.Ordinal)
+                     && (g.Type.Hash != source.TypeHash || g.Variant.Index != source.GemVariant))
+                 .ToList();
+-        if (pool.Count == 0) return [];
+-        var (type, variant) = pool[rng.Next(pool.Count)];
++    }
++
++    static Item CorruptedResult(ItemCatalog catalog, Item source, ItemCatalog.GemType gemType, ItemCatalog.BaseType type,
++        ItemCatalog.GemVariant variant, bool retainExperience)
++    {
+         int experience = retainExperience && catalog.Gem(type) is { } targetGem
+             ? PreserveCorruptedGemExperience(gemType, targetGem, source.GemExperience)
+             : 0;
+-        return [ItemCatalog.Create(type) with
++        return ItemCatalog.Create(type) with
+         {
+             GemVariant = variant.Index,
+             Quality = source.Quality,
+             GemExperience = experience,
+             Corrupted = true,
+-        }];
++        };
+     }
+ 
+     static int PreserveCorruptedGemExperience(ItemCatalog.GemType source, ItemCatalog.GemType target, int experience)
+diff --git a/src/GameServer.Core/Protocol/Instance/InstanceItems.cs b/src/GameServer.Core/Protocol/Instance/InstanceItems.cs
+index 5335be8f0..229708d5f 100644
+--- a/src/GameServer.Core/Protocol/Instance/InstanceItems.cs
++++ b/src/GameServer.Core/Protocol/Instance/InstanceItems.cs
+@@ -356,6 +356,11 @@ public sealed record Item(uint TypeHash, IReadOnlyList<string> Components, ushor
+     /// <see cref="Mods"/> or persisting derived mods). Wired by the Gateway to <c>GameEvents.ItemExtraMods</c>.</summary>
+     public static Func<Item, IReadOnlyList<ItemMod>?>? ExtraModsOf { get; set; }
+ 
++    /// <summary>Optional last change to the mods the client is sent for an item (the item and its mods, the extra ones
++    /// included), for a value that must read differently in the client than the item keeps it. Never saved. The list it
++    /// is given is the item's own: return another one to change something.</summary>
++    public static Func<Item, IReadOnlyList<ItemMod>, IReadOnlyList<ItemMod>>? SentModsOf { get; set; }
++
+     /// <summary>This item's recorded level requirement, instead of <see cref="LevelRequirementOf"/>.
+     /// Modifier, socket or content-data replacement invalidates the recorded value so subsequent crafting recalculates it.</summary>
+     int? requiredLevel;
+@@ -735,6 +740,9 @@ public sealed record Item(uint TypeHash, IReadOnlyList<string> Components, ushor
+         IReadOnlyList<ItemMod> mods = Mods;
+         if (ExtraModsOf?.Invoke(this) is { Count: > 0 } extra)
+             mods = mods.Count == 0 ? extra : [.. mods, .. extra];
++        if (SentModsOf is { } sent)
++            try { mods = sent(this, mods) ?? mods; }
++            catch (Exception ex) { Console.WriteLine($"[events] Item.SentModsOf failed: {ex.Message}"); }
+         global::GameServer.Core.Protocol.Instance.MagicProperties.Write(w, (byte)Rarity, Identified, mods, nameWords: NameWords, customName: CustomName, u7a: FracturedCount,
+             alternateQualityType: AlternateQualityType, alternateQuality: Quality);
+     }
+diff --git a/src/GameServer.Gateway/Item/BenchCrafting.cs b/src/GameServer.Gateway/Item/BenchCrafting.cs
+index c13b45167..56452601e 100644
+--- a/src/GameServer.Gateway/Item/BenchCrafting.cs
++++ b/src/GameServer.Gateway/Item/BenchCrafting.cs
+@@ -50,6 +50,7 @@ public sealed class BenchCrafting
+ 
+     public Result? Apply(int row, Item item, Random rng, Func<Item, Random, Item?>? chanceUnique)
+     {
++        using var source = ItemRollScope.Enter(ItemRollScope.Bench);
+         if (Find(row) is not { } recipe || catalog.ByHash(item.TypeHash) is not { } type ||
+             !recipe.Classes.Contains(type.ClassRow) || item.Mirrored || !item.Components.Contains("Mods") ||
+             // A base the client marks Unmodifiable (BaseItemTypes.Unmodifiable: Valdo Maps, the pinnacle maps, the Sanctum
+diff --git a/src/GameServer.Gateway/Item/CurrencyEffects.cs b/src/GameServer.Gateway/Item/CurrencyEffects.cs
+index dd286f857..069b5cd39 100644
+--- a/src/GameServer.Gateway/Item/CurrencyEffects.cs
++++ b/src/GameServer.Gateway/Item/CurrencyEffects.cs
+@@ -483,6 +483,7 @@ public static class CurrencyEffects
+     {
+         result = null;
+         if (items.CurrencyAction(currency) is not { } action || !HandlesAction(action)) return false;
++        using var source = ItemRollScope.Enter(currency.Id);
+         var targetType = items.ByHash(target.TypeHash);
+         result = action switch
+         {
+diff --git a/src/GameServer.Gateway/Item/ImpossibleEscapeCatalogue.cs b/src/GameServer.Gateway/Item/ImpossibleEscapeCatalogue.cs
+index 88f32bc49..5a475551c 100644
+--- a/src/GameServer.Gateway/Item/ImpossibleEscapeCatalogue.cs
++++ b/src/GameServer.Gateway/Item/ImpossibleEscapeCatalogue.cs
+@@ -19,9 +19,9 @@ public static class ImpossibleEscapeCatalogue
+     const string ModId = "JewelUniqueAllocateDisconnectedPassivesAroundKeystone";
+     const uint KeystoneStat = Stat.LocalUniqueJewelDisconnectedPassivesCanBeAllocatedAroundKeystoneHash;
+     const uint RadiusStat = Stat.LocalJewelEffectBaseRadius;
+-    // Path of Building 3_16's Small radius is 960 (the client's PassiveJewelRadii row is the 800 display/base
+-    // value). Impossible Escape's keystone ring follows the 3_16 effect radius.
+-    const int Radius = 960;
++    // The client's PassiveJewelRadii Small. Impossible Escape's keystone ring follows the effect radius (960), as Path of
++    // Building 3_16's does.
++    const int Radius = 800;
+ 
+     public sealed record Keystone(int Row, ushort GraphId, string Name);
+ 
+@@ -133,7 +133,7 @@ public static class ImpossibleEscapeCatalogue
+                 }
+             }
+         }
+-        return found ? (value, Math.Max(radius, Radius)) : null;
++        return found ? (value, RadiusJewelCatalogue.EffectRadius(Math.Max(radius, Radius))) : null;
+     }
+ 
+     static List<Keystone> Load()
+diff --git a/src/GameServer.Gateway/Item/ItemDrops.cs b/src/GameServer.Gateway/Item/ItemDrops.cs
+index 88a50e6b9..7f3d50260 100644
+--- a/src/GameServer.Gateway/Item/ItemDrops.cs
++++ b/src/GameServer.Gateway/Item/ItemDrops.cs
+@@ -1684,7 +1684,7 @@ public sealed class ItemDrops
+                 }
+                 else
+                 {
+-                    item = rolls.Roll(item, ItemRarity.Rare, rng) with { Identified = false };
++                    item = RollDropped(rolls, item, ItemRarity.Rare, rng) with { Identified = false };
+                 }
+             }
+             drops.Add(new Drop(item, eqType));
+@@ -1746,7 +1746,7 @@ public sealed class ItemDrops
+             var weaponType = weaponPool[rng.Next(weaponPool.Count)];
+             var (sockets, links) = catalog.DefaultSockets(weaponType, itemLevel: 2, random: rng);
+             var weapon = ItemCatalog.Create(weaponType, sockets, links, random: rng) with { ItemLevel = 2 };
+-            if (rolls is not null) weapon = rolls.Roll(weapon, ItemRarity.Magic, rng) with { Identified = false };
++            if (rolls is not null) weapon = RollDropped(rolls, weapon, ItemRarity.Magic, rng) with { Identified = false };
+             drops.Add(new Drop(weapon, weaponType));
+         }
+ 
+@@ -1761,7 +1761,7 @@ public sealed class ItemDrops
+             var (sockets, links) = catalog.DefaultSockets(armourType, itemLevel: 2, random: rng);
+             var armour = ItemCatalog.Create(armourType, sockets, links, random: rng) with { ItemLevel = 2 };
+             if (rolls is not null)
+-                armour = rolls.Roll(armour, rng.NextDouble() < LootConstants.Get("hillock.armour_rare_chance", 0.25) ? ItemRarity.Rare : ItemRarity.Magic, rng) with { Identified = false };
++                armour = RollDropped(rolls, armour, rng.NextDouble() < LootConstants.Get("hillock.armour_rare_chance", 0.25) ? ItemRarity.Rare : ItemRarity.Magic, rng) with { Identified = false };
+             drops.Add(new Drop(armour, armourType));
+         }
+         return drops;
+@@ -2249,7 +2249,7 @@ public sealed class ItemDrops
+                 chosen = chosen with { CreationVariant = "Uber" };
+             int bonus = chosen.EncounterItemLevelBonus ?? ItemLevelBonus(MonsterRarity.Unique);
+             byte uqLevel = (byte)Math.Clamp(monsterLevel + (long)bonus, 1, 100);
+-            if (uniques.Create(chosen with { ItemLevel = uqLevel }, random) is { } item
++            if (CreateDropped(uniques, chosen with { ItemLevel = uqLevel }, random) is { } item
+                 && catalog.ByHash(item.TypeHash) is { } type)
+                 result.Add(new(item with { Identified = false }, type));
+         }
+@@ -2265,7 +2265,7 @@ public sealed class ItemDrops
+             if (uniques?.Find(row.ItemId) is not { } definition) return null;
+             if ((isUber || row.UberOnly) && ForbiddenJewels.Is(definition.Name))
+                 definition = definition with { CreationVariant = "Uber" };
+-            if (uniques.Create(definition with { ItemLevel = itemLevel }, rng) is not { } item
++            if (CreateDropped(uniques, definition with { ItemLevel = itemLevel }, rng) is not { } item
+                 || catalog.ByHash(item.TypeHash) is not { } type) return null;
+             item = UniqueCatalog.WithUniqueSockets(item, type, catalog, rng, naturalDropSockets: true);
+             if (definition.Name == "The Eternal Struggle" && rolls?.EternalStruggleImplicits(item, type,
+@@ -2299,7 +2299,7 @@ public sealed class ItemDrops
+             byte itemLevel = (byte)Math.Clamp(monsterLevel + (long)bonus, 1, 100);
+             if (uberForbidden && ForbiddenJewels.Is(definition.Name))
+                 definition = definition with { CreationVariant = "Uber" };
+-            if (uniques.Create(definition with { ItemLevel = itemLevel }, random) is not { } jewel
++            if (CreateDropped(uniques, definition with { ItemLevel = itemLevel }, random) is not { } jewel
+                 || catalog.ByHash(jewel.TypeHash) is not { } type) continue;
+             result.Add(new(jewel with { Identified = false }, type));
+         }
+@@ -2320,7 +2320,7 @@ public sealed class ItemDrops
+                 if (pick < weight) { chosen = KingInMistsUniques[u].Name; break; }
+                 pick -= weight;
+             }
+-            if (uniques.Create(chosen, rng) is { } item && catalog.ByHash(item.TypeHash) is { } type)
++            if (CreateDropped(uniques, chosen, rng) is { } item && catalog.ByHash(item.TypeHash) is { } type)
+                 drops.Add(new(item with { ItemLevel = (byte)Math.Clamp(level, 1, 100), Identified = false }, type));
+         }
+         for (int e = 0; e < KingInMistsExtras.Count; e++)
+@@ -2456,7 +2456,7 @@ public sealed class ItemDrops
+                 var nightmare = ItemCatalog.Create(nightmareType) with { ItemLevel = (byte)Math.Clamp(Math.Max(84, monsterLevel + ItemLevelBonus(monster)), 1, 100) };
+                 if (prepare is not null && area is not null) nightmare = prepare(catalog, nightmareType, nightmare, area, rng);
+                 if (rolls is not null)
+-                    nightmare = rolls.Roll(nightmare, ItemRarity.Rare, rng) with { Identified = false };
++                    nightmare = RollDropped(rolls, nightmare, ItemRarity.Rare, rng) with { Identified = false };
+                 return new(nightmare, nightmareType);
+             }
+         }
+@@ -2508,7 +2508,7 @@ public sealed class ItemDrops
+         if (corruptEightMods)
+         {
+             item = rolls is not null && rolls.Pool(type, item).Count > 0
+-                ? rolls.Roll(item, ItemRarity.Rare, rng, shape: (8, 4), respectMetamods: false) with
++                ? RollDropped(rolls, item, ItemRarity.Rare, rng, shape: (8, 4), respectMetamods: false) with
+                 {
+                     Corrupted = true,
+                     Identified = true,
+@@ -2518,7 +2518,7 @@ public sealed class ItemDrops
+         else if (forcedRarity is { } rarity)
+         {
+             if (rolls is not null && rarity != ItemRarity.Normal)
+-                item = rolls.Roll(item, rarity, rng) with { Identified = false };
++                item = RollDropped(rolls, item, rarity, rng) with { Identified = false };
+         }
+         else if (rolls is not null)
+         {
+@@ -2527,9 +2527,9 @@ public sealed class ItemDrops
+             double magicChance = Math.Min(1.0 - rareChance, 0.12 * iirFactor);
+             double rarityRoll = rng.NextDouble();
+             if (rarityRoll < rareChance)
+-                item = rolls.Roll(item, ItemRarity.Rare, rng) with { Identified = false };
++                item = RollDropped(rolls, item, ItemRarity.Rare, rng) with { Identified = false };
+             else if (rarityRoll < rareChance + magicChance)
+-                item = rolls.Roll(item, ItemRarity.Magic, rng) with { Identified = false };
++                item = RollDropped(rolls, item, ItemRarity.Magic, rng) with { Identified = false };
+         }
+         return new(item, type);
+     }
+@@ -2669,7 +2669,7 @@ public sealed class ItemDrops
+     {
+         if (overlay.Unique is { } uq && uniques is not null)
+         {
+-            if (uniques.Create(uq with { ItemLevel = (byte)Math.Clamp(itemLevel, 1, 100) }, rng) is { } item
++            if (CreateDropped(uniques, uq with { ItemLevel = (byte)Math.Clamp(itemLevel, 1, 100) }, rng) is { } item
+                 && catalog.ByHash(item.TypeHash) is { } uqType)
+                 return new Drop(item with { Identified = false }, uqType);
+             return null;
+@@ -3086,7 +3086,7 @@ public sealed class ItemDrops
+             Quality = quality,
+         };
+         if (rolls is not null)
+-            item = rolls.Roll(item, ItemRarity.Rare, rng) with { Identified = false };
++            item = RollDropped(rolls, item, ItemRarity.Rare, rng) with { Identified = false };
+         return new Drop(item, type);
+     }
+ 
+@@ -3142,11 +3142,32 @@ public sealed class ItemDrops
+         return (byte)Math.Clamp(1 + (int)(Math.Pow(rng.NextDouble(), 1.5) * 20), 1, 20);
+     }
+ 
++    // A dropped item's modifiers and unique, rolled as a drop (ItemRollScope).
++    static Item RollDropped(ItemRolls rolls, Item item, ItemRarity rarity, Random rng, (int Count, int MaxEach)? shape = null,
++        bool respectMetamods = true)
++    {
++        using var source = ItemRollScope.Enter(ItemRollScope.Drop);
++        return rolls.Roll(item, rarity, rng, shape: shape, respectMetamods: respectMetamods);
++    }
++
++    static Item? CreateDropped(UniqueCatalog uniques, UniqueCatalog.Definition definition, Random rng)
++    {
++        using var source = ItemRollScope.Enter(ItemRollScope.Drop);
++        return uniques.Create(definition, rng);
++    }
++
++    static Item? CreateDropped(UniqueCatalog uniques, string name, Random rng)
++    {
++        using var source = ItemRollScope.Enter(ItemRollScope.Drop);
++        return uniques.Create(name, rng);
++    }
++
+     Drop? Rolled(PoolState state, ItemCatalog.BaseType type, int level, int itemLevel, Chances chances, Random rng,
+         in DropContext context, bool inMap = false, bool useCategoryUniquePool = false,
+         Func<ItemCatalog.BaseType, bool>? acceptsUniqueBase = null, MapMods? mods = null,
+         IReadOnlyList<ItemCatalog.BaseType>? equipmentBases = null, Func<Random, byte>? rollStrands = null)
+     {
++        using var source = ItemRollScope.Enter(ItemRollScope.Drop);
+         bool strandsAttempted = false;
+         if (context.AdjustItemLevel is { } adjust && catalog.Gem(type) is null && !type.Stackable)
+             itemLevel = Math.Clamp(adjust(itemLevel, rng), 1, 100);
+@@ -3214,7 +3235,7 @@ public sealed class ItemDrops
+                 type = uniqueDrop.Type;
+             }
+             else if (rolledUnique || rng.NextDouble() < chances.Magic)
+-                item = rolls.Roll(item, ItemRarity.Magic, rng) with { Identified = false };
++                item = RollDropped(rolls, item, ItemRarity.Magic, rng) with { Identified = false };
+         }
+         else if (rolls is not null && type.Class == "Tincture")
+         {
+@@ -3226,7 +3247,7 @@ public sealed class ItemDrops
+                 type = uniqueDrop.Type;
+             }
+             else
+-                item = rolls.Roll(item, ItemRarity.Magic, rng) with { Identified = false };
++                item = RollDropped(rolls, item, ItemRarity.Magic, rng) with { Identified = false };
+         }
+         return new Drop(item, type) { StrandsRolled = strandsAttempted };
+     }
+@@ -3472,7 +3493,7 @@ public sealed class ItemDrops
+             }
+         }
+         if (chosen is null) return null;
+-        if (uniques.Create(chosen.Definition with { ItemLevel = (byte)Math.Clamp(itemLevel, 1, 100) }, rng) is not { } item)
++        if (CreateDropped(uniques, chosen.Definition with { ItemLevel = (byte)Math.Clamp(itemLevel, 1, 100) }, rng) is not { } item)
+             return null;
+         var outType = catalog.ByHash(item.TypeHash) ?? chosen.BaseType;
+         item = UniqueCatalog.WithUniqueSockets(item, outType, catalog, rng, naturalDropSockets: true);
+@@ -3654,7 +3675,7 @@ public sealed class ItemDrops
+         if (state.Uniques is not { } index || !index.ByBase.TryGetValue(type.Id, out var candidates)) return null;
+         var allowed = candidates.Where(c => c.DropLevel <= monsterLevel).Select(c => c.Definition).ToList();
+         if (allowed.Count == 0 || PickUnique(state, allowed, rng, monsterLevel, context) is not { } chosen) return null;
+-        if (uniques!.Create(chosen with { ItemLevel = (byte)Math.Clamp(itemLevel, 1, 100) }, rng) is not { } item) return null;
++        if (CreateDropped(uniques!, chosen with { ItemLevel = (byte)Math.Clamp(itemLevel, 1, 100) }, rng) is not { } item) return null;
+         var outType = catalog.ByHash(item.TypeHash) ?? type;
+         return UniqueCatalog.WithUniqueSockets(item, outType, catalog, rng, naturalDropSockets: true);
+     }
+diff --git a/src/GameServer.Gateway/Item/ItemRollScope.cs b/src/GameServer.Gateway/Item/ItemRollScope.cs
+new file mode 100644
+index 000000000..84c94dd26
+--- /dev/null
++++ b/src/GameServer.Gateway/Item/ItemRollScope.cs
+@@ -0,0 +1,104 @@
++using GameServer.Core.Protocol.Instance;
++
++/// <summary>What the item being rolled right now comes from, for mods that roll items of one source differently: the code
++/// that starts a roll enters a source (<see cref="Enter"/>), and while a mod has set a hook for it, the modifiers picked
++/// and the values rolled on this thread go through it. The outermost source counts: a currency that creates an item stays
++/// that currency. Outside a source nothing is asked.</summary>
++public static class ItemRollScope
++{
++    /// <summary>An item a monster, chest or boss drops (<see cref="ItemDrops"/>).</summary>
++    public const string Drop = "drop";
++    /// <summary>An item bought by gambling gold.</summary>
++    public const string Gamble = "gamble";
++    /// <summary>A crafting bench recipe.</summary>
++    public const string Bench = "bench";
++    /// <summary>A Harvest craft (the Horticrafting Station).</summary>
++    public const string Harvest = "harvest";
++    // A currency's source is its BaseItemTypes id ("Metadata/Items/Currency/CurrencyModValues").
++
++    /// <summary>Rolls one value of a modifier: the mod, its section, the stat's index, the range (Min at most Max) and
++    /// the random. The result is kept within the range; a stat with a single value is not asked.</summary>
++    public delegate int ValueRoll(ModCatalog.Mod mod, ModSection section, int stat, (int Min, int Max) range, Random random);
++
++    static Func<string, ValueRoll?>? _values;
++    static Func<string, ItemRolls.AffixFilter?>? _affixes;
++
++    /// <summary>The value roll for a source, or null for the game's own. A unique's modifiers go through
++    /// <see cref="UniqueCatalog.ValueRollHook"/> instead while that is set.</summary>
++    public static Func<string, ValueRoll?>? ValueHook
++    {
++        get => Volatile.Read(ref _values);
++        set => Volatile.Write(ref _values, value);
++    }
++
++    /// <summary>What changes the pool a random modifier of a source is drawn from, after the game's own eligibility and
++    /// weights (weights are relative, so a filter may scale them all; kept to at most 1,000,000 each, and a modifier with none is out),
++    /// or null for none. The
++    /// filter must leave the pool it is given intact.</summary>
++    public static Func<string, ItemRolls.AffixFilter?>? AffixHook
++    {
++        get => Volatile.Read(ref _affixes);
++        set => Volatile.Write(ref _affixes, value);
++    }
++
++    [ThreadStatic] static string? t_source;
++
++    /// <summary>The source of the roll running on this thread, or null.</summary>
++    public static string? Source => t_source;
++
++    /// <summary>Enters a source until the result is disposed (<c>using</c>); inside another source it changes nothing.</summary>
++    public static Scope Enter(string source) => new(source);
++
++    public readonly ref struct Scope
++    {
++        readonly bool _entered;
++
++        internal Scope(string source)
++        {
++            if (t_source is not null) return;
++            t_source = source;
++            _entered = true;
++        }
++
++        public void Dispose()
++        {
++            if (_entered) t_source = null;
++        }
++    }
++
++    internal static ValueRoll? Values => t_source is { } source ? Ask(Volatile.Read(ref _values), source, nameof(ValueHook)) : null;
++
++    internal static ItemRolls.AffixFilter? Affixes => t_source is { } source ? Ask(Volatile.Read(ref _affixes), source, nameof(AffixHook)) : null;
++
++    static T? Ask<T>(Func<string, T?>? hook, string source, string name) where T : class
++    {
++        try { return hook?.Invoke(source); }
++        catch (Exception ex)
++        {
++            Console.WriteLine($"[events] ItemRollScope.{name} failed for {source}: {ex.Message}");
++            return null;
++        }
++    }
++
++    internal static int Value(ValueRoll hook, ModCatalog.Mod mod, ModSection section, int stat, int min, int max, Random random)
++    {
++        if (min == max) return min;
++        try { return Math.Clamp(hook(mod, section, stat, (min, max), random), min, max); }
++        catch (Exception ex)
++        {
++            Console.WriteLine($"[events] ItemRollScope.{nameof(ValueHook)} failed for {mod.Id}[{stat}]: {ex.Message}");
++            return random.Next(min, max + 1);
++        }
++    }
++
++    /// <summary>The pool through a source's filter; the pool itself when that fails.</summary>
++    internal static List<(ModCatalog.Mod Mod, int Weight)> Weigh(ItemRolls.AffixFilter filter, IReadOnlyList<(ModCatalog.Mod Mod, int Weight)> pool)
++    {
++        try { return [.. filter(pool).Where(p => p is { Mod: not null, Weight: > 0 }).Select(p => (p.Mod, Math.Min(p.Weight, 1_000_000)))]; }
++        catch (Exception ex)
++        {
++            Console.WriteLine($"[events] ItemRollScope.{nameof(AffixHook)} failed: {ex.Message}");
++            return [.. pool];
++        }
++    }
++}
+diff --git a/src/GameServer.Gateway/Item/ItemRolls.cs b/src/GameServer.Gateway/Item/ItemRolls.cs
+index 1d8443aec..29a51cbdd 100644
+--- a/src/GameServer.Gateway/Item/ItemRolls.cs
++++ b/src/GameServer.Gateway/Item/ItemRolls.cs
+@@ -1227,7 +1227,9 @@ public sealed class ItemRolls
+         var baseTagBits = BaseTagBitsOf(tables, t);
+         int effectiveLevel = Math.Min(item.ItemLevel, maxModLevel ?? item.ItemLevel);
+         HashSet<string>? rolledTags = t.Cluster is null ? null : new(StringComparer.Ordinal);
+-        bool unfilteredFastPath = !hasGenFilter && allow is null && t_affixFilter is null && memoryStrands == 0 && affinityPercent is null;
++        var sourceFilter = ItemRollScope.Affixes;
++        bool unfilteredFastPath = !hasGenFilter && allow is null && t_affixFilter is null && memoryStrands == 0 && affinityPercent is null
++            && sourceFilter is null;
+ 
+         CompiledPool? compiledPool = null;
+         bool hasExtraPoolTags = false;
+@@ -1261,6 +1263,7 @@ public sealed class ItemRolls
+             }
+             if (t_affixFilter is { } filter) current = filter(current).ToList();
+             else if (memoryStrands > 0) current = RateMemoryStrandTiers(current, memoryStrands);
++            if (sourceFilter is not null) current = ItemRollScope.Weigh(sourceFilter, current);
+             pool = current;
+         }
+ 
+@@ -1346,7 +1349,7 @@ public sealed class ItemRolls
+                     var p = pool[i];
+                     if (!Fits(p.Mod)) continue;
+                     int w = affinityPercent is { } percent && affinityTags is not null && affinityTags.Overlaps(p.Mod.Tags)
+-                        ? Math.Max(1, p.Weight * (100 + percent) / 100)
++                        ? (int)Math.Clamp((long)p.Weight * (100 + percent) / 100, 1, int.MaxValue)
+                         : p.Weight;
+                     if (w > 0) total += w;
+                 }
+@@ -1357,7 +1360,7 @@ public sealed class ItemRolls
+                     var p = pool[i];
+                     if (!Fits(p.Mod)) continue;
+                     int w = affinityPercent is { } percent && affinityTags is not null && affinityTags.Overlaps(p.Mod.Tags)
+-                        ? Math.Max(1, p.Weight * (100 + percent) / 100)
++                        ? (int)Math.Clamp((long)p.Weight * (100 + percent) / 100, 1, int.MaxValue)
+                         : p.Weight;
+                     if (w <= 0) continue;
+                     picked = p.Mod;
+@@ -1617,10 +1620,14 @@ public sealed class ItemRolls
+         finally { t_affixFilter = outer; }
+     }
+ 
+-    /// <summary>The pool through the enclosing <see cref="WithAffixFilter"/> filter, for callers that pick from a pool
+-    /// themselves; unchanged outside one.</summary>
++    /// <summary>The pool through the enclosing <see cref="WithAffixFilter"/> filter and the roll's source
++    /// (<see cref="ItemRollScope"/>), for callers that pick from a pool themselves; unchanged outside both.</summary>
+     public static IReadOnlyList<(ModCatalog.Mod Mod, int Weight)> FilterAffixes(
+-        IReadOnlyList<(ModCatalog.Mod Mod, int Weight)> pool) => t_affixFilter is { } filter ? filter(pool) : pool;
++        IReadOnlyList<(ModCatalog.Mod Mod, int Weight)> pool)
++    {
++        if (t_affixFilter is { } filter) pool = filter(pool);
++        return ItemRollScope.Affixes is { } sourceFilter ? ItemRollScope.Weigh(sourceFilter, pool) : pool;
++    }
+ 
+     /// <summary>The Foulborn orbs' "higher level modifiers being more likely" (their CurrencyItems text): each eligible
+     /// affix weighs <c>weight × (1 + Mods.Level / 20)</c>, the rule Deepwater's vat used, so low tiers can still roll.</summary>
+@@ -1635,6 +1642,7 @@ public sealed class ItemRolls
+             allowed = [.. allowed.Where(p => p.Mod.SpawnWeights.Any(w => w.Tag == spawnTag && w.Weight > 0))];
+         if (t_affixFilter is { } filter) allowed = filter(allowed);
+         else if (memoryStrands > 0) allowed = RateMemoryStrandTiers(allowed, memoryStrands);
++        if (ItemRollScope.Affixes is { } sourceFilter) allowed = ItemRollScope.Weigh(sourceFilter, allowed);
+         if (allowed.Count == 0) return null;
+         if (favorHigherTiers) allowed = FavorHigherTiers(allowed);
+         return AddExplicit(item, Pick(allowed, rng), rng);
+diff --git a/src/GameServer.Gateway/Item/ModCatalog.cs b/src/GameServer.Gateway/Item/ModCatalog.cs
+index bfa8edb4a..46b4379f8 100644
+--- a/src/GameServer.Gateway/Item/ModCatalog.cs
++++ b/src/GameServer.Gateway/Item/ModCatalog.cs
+@@ -490,10 +490,12 @@ public sealed class ModCatalog
+         public ItemMod Roll(ModSection section, Random random, Func<int, (int Min, int Max)?>? range = null)
+         {
+             var values = new int[Stats.Count];
++            var hook = ItemRollScope.Values;
+             for (int i = 0; i < values.Length; i++)
+             {
+                 var (min, max) = range?.Invoke(i) ?? RangeAt(i);
+-                values[i] = random.Next(Math.Min(min, max), Math.Max(min, max) + 1);
++                values[i] = hook is null ? random.Next(Math.Min(min, max), Math.Max(min, max) + 1)
++                    : ItemRollScope.Value(hook, this, section, i, Math.Min(min, max), Math.Max(min, max), random);
+             }
+             return new(section, Hash, values);
+         }
+diff --git a/src/GameServer.Gateway/Item/RadiusJewelCatalogue.cs b/src/GameServer.Gateway/Item/RadiusJewelCatalogue.cs
+index 7988b88ca..e4d7bb775 100644
+--- a/src/GameServer.Gateway/Item/RadiusJewelCatalogue.cs
++++ b/src/GameServer.Gateway/Item/RadiusJewelCatalogue.cs
+@@ -19,8 +19,31 @@ public static class RadiusJewelCatalogue
+     }
+ 
+     // Item mods kept pre-3.16 radii; PSG coordinates and effect circles were enlarged by 20%.
+-    public static int EffectRadius(int nativeRadius) => checked(nativeRadius * 6 / 5);
+-    public static readonly int LargeRadius = EffectRadius(1500);
++    public static int EffectRadius(int nativeRadius) => checked(SizeOf(nativeRadius) * 6 / 5);
++    public static int LargeRadius => EffectRadius(1500);
++
++    static Func<int, int>? _radiusHook;
++
++    /// <summary>Lets a mod give the jewels' named radii (PassiveJewelRadii: Small 800, Medium 1200, Large 1500) other
++    /// sizes: receives a jewel's own radius (<c>local_jewel_effect_base_radius</c>, as the item keeps it) and returns the
++    /// one in effect. The client draws the radius the item it is sent has (<see cref="Item.SentModsOf"/>). Thread of Hope's
++    /// rings are not asked: they have a stat of their own. Null: the game's own.</summary>
++    public static Func<int, int>? RadiusHook
++    {
++        get => Volatile.Read(ref _radiusHook);
++        set => Volatile.Write(ref _radiusHook, value);
++    }
++
++    static int SizeOf(int nativeRadius)
++    {
++        if (Volatile.Read(ref _radiusHook) is not { } hook) return nativeRadius;
++        try { return Math.Clamp(hook(nativeRadius), 0, 100_000); }
++        catch (Exception ex)
++        {
++            Console.WriteLine($"[events] RadiusJewelCatalogue.RadiusHook failed for {nativeRadius}: {ex.Message}");
++            return nativeRadius;
++        }
++    }
+     /// <summary>The additive damage increases that "apply to Fire Damage instead" moves to FireDamagePlusPct.</summary>
+     public static readonly uint[] DamageIncreasesMovedToFire =
+     [
+diff --git a/src/GameServer.Gateway/Modding/GameEventPayloads.cs b/src/GameServer.Gateway/Modding/GameEventPayloads.cs
+index b4f94a4dc..2883f5a32 100644
+--- a/src/GameServer.Gateway/Modding/GameEventPayloads.cs
++++ b/src/GameServer.Gateway/Modding/GameEventPayloads.cs
+@@ -87,6 +87,31 @@ public sealed record AreaPopulated(Player Player, byte Level, int Seed, IReadOnl
+     public IPlayer ModPlayer => Program.PlayerOf(Player);
+ }
+ 
++/// <summary>A gambled item about to be rolled (<see cref="GameEvents.GambleRolls"/>): its item level is set, its rarity and
++/// base are not.</summary>
++public sealed class GambleRoll(Player player, int characterLevel, int itemLevel, IReadOnlyList<ItemCatalog.BaseType> bases)
++{
++    public Player Player { get; } = player;
++    public int CharacterLevel { get; } = characterLevel;
++    public int ItemLevel { get; } = itemLevel;
++
++    /// <summary>The bases it can be, by the item level.</summary>
++    public IReadOnlyList<ItemCatalog.BaseType> Bases { get; } = bases;
++
++    /// <summary>The chance (0 to 1) that a unique is tried first.</summary>
++    public double UniqueChance { get; set; }
++
++    /// <summary>The total weight a kind's uniques are drawn against (<see cref="ItemDrops.EffectiveUniquePoolWeightCap()"/>):
++    /// a kind whose uniques weigh less gives none for the rest of it. 0: a unique of the kind whenever there is one.</summary>
++    public double UniquePoolWeight { get; set; }
++
++    /// <summary>The chance (0 to 1) that an item that is no unique is rare instead of magic.</summary>
++    public double RareChance { get; set; }
++
++    /// <summary>What each of <see cref="Bases"/> weighs for a magic or rare item, in their order.</summary>
++    public required double[] BaseWeights { get; init; }
++}
++
+ /// <summary>A gamble window as it opens (<see cref="GameEvents.Gambles"/>).</summary>
+ public sealed class GambleWindow
+ {
+diff --git a/src/GameServer.Gateway/Modding/GameEvents.cs b/src/GameServer.Gateway/Modding/GameEvents.cs
+index 37b145812..023c29f60 100644
+--- a/src/GameServer.Gateway/Modding/GameEvents.cs
++++ b/src/GameServer.Gateway/Modding/GameEvents.cs
+@@ -983,6 +983,9 @@ public static class GameEvents
+     /// its offers.</summary>
+     public static readonly GameEvent<Action<GambleWindow>> Gambles = new();
+ 
++    /// <summary>One gambled item before it is rolled: a subscriber may change its chances and what its bases weigh.</summary>
++    public static readonly GameEvent<Action<GambleRoll>> GambleRolls = new();
++
+     /// <summary>The experience of a kill, after the level penalty, before the character and its gems gain it.</summary>
+     public static readonly GameEvent<Action<ExperienceGain>> Experience = new();
+ 
+@@ -1393,6 +1396,25 @@ public static class GameEvents
+         return false;
+     }
+ 
++    /// <summary>Every subscriber of this league changes the odds in turn; what one that fails had changed is undone.</summary>
++    public static void RunGambleRoll(GambleRoll roll)
++    {
++        if (!GambleRolls.Any) return;
++        foreach (var (owner, run) in GambleRolls.Subscribers(roll.Player))
++        {
++            var (unique, pool, rare, weights) = (roll.UniqueChance, roll.UniquePoolWeight, roll.RareChance, roll.BaseWeights.ToArray());
++            bool ran = GameEventOwners.Guard(owner, nameof(GambleRolls), () =>
++            {
++                run(roll);
++                if (!double.IsFinite(roll.UniqueChance) || !double.IsFinite(roll.UniquePoolWeight) || !double.IsFinite(roll.RareChance)
++                    || !roll.BaseWeights.All(double.IsFinite)) throw new InvalidOperationException("odds have to be finite numbers");
++            });
++            if (ran) continue;
++            (roll.UniqueChance, roll.UniquePoolWeight, roll.RareChance) = (unique, pool, rare);
++            weights.CopyTo(roll.BaseWeights, 0);
++        }
++    }
++
+     /// <summary>Every subscriber of this league sees the window's offers in turn.</summary>
+     public static void RunGambles(GambleWindow window)
+     {

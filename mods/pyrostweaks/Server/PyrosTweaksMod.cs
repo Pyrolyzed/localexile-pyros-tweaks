@@ -10,6 +10,7 @@ using PyrosTweaksShared;
 public sealed record Toggle(bool Enabled = false);
 
 public sealed partial record PyrosTweaksSettings(
+    string Language,
     Toggle AutoLevelGems,
     ChainProliferationSettings ChainProliferation,
     Toggle CosmeticTiers,
@@ -23,6 +24,7 @@ public sealed partial record PyrosTweaksSettings(
     Toggle IgnoreAttributeRequirements,
     Toggle IgnoreLevelRequirements,
     ItemQuantityRaritySettings ItemQuantityRarity,
+    KingsmarchShippingSettings KingsmarchShipping,
     LeagueLevelGateSettings LeagueLevelGate,
     MapRevealSettings MapReveal,
     MoreLootSettings MoreLoot,
@@ -52,6 +54,7 @@ public sealed partial class PyrosTweaksMod : IMod, IDisposable
     public void Load(IModContext mod)
     {
         var settings = mod.Settings<PyrosTweaksSettings>();
+        ApplyLanguage(mod, settings.Language == Texts.SimplifiedChinese);
 
         Start(mod, settings, "Auto-Level Gems", settings.AutoLevelGems.Enabled, new AutoLevelGemsTweak());
         Start(mod, settings, "Chain Proliferation", settings.ChainProliferation.Enabled, new ChainProliferationTweak());
@@ -65,6 +68,7 @@ public sealed partial class PyrosTweaksMod : IMod, IDisposable
         Start(mod, settings, "Ignore Attribute Requirements", settings.IgnoreAttributeRequirements.Enabled, new IgnoreAttributeRequirementsTweak());
         Start(mod, settings, "Ignore Level Requirements", settings.IgnoreLevelRequirements.Enabled, new IgnoreLevelRequirementsTweak());
         Start(mod, settings, "Item Quantity and Rarity", settings.ItemQuantityRarity.Enabled, new ItemQuantityRarityTweak());
+        Start(mod, settings, "Kingsmarch Shipping", settings.KingsmarchShipping.Enabled, new KingsmarchShippingTweak());
         Start(mod, settings, "League Level Gate", settings.LeagueLevelGate.Enabled, new LeagueLevelGateTweak());
         Start(mod, settings, "Map Reveal Radius", settings.MapReveal.Enabled, new MapRevealTweak());
         Start(mod, settings, "More Loot", settings.MoreLoot.Enabled, new MoreLootTweak());
@@ -107,6 +111,29 @@ public sealed partial class PyrosTweaksMod : IMod, IDisposable
         }
     }
 
+    /// <summary>The language of what the mod says in the game, and of its settings, whose texts Waypoint reads from settings.json:
+    /// that file is one of the two beside it (settings.en.json, settings.zh-Hans.json; build.ps1 makes them alike but for the
+    /// texts). Putting the other one in its place reloads the mod once more. It also puts right the texts an update of the mod
+    /// leaves as they were.</summary>
+    static void ApplyLanguage(IModContext mod, bool chinese)
+    {
+        Texts.Chinese = chinese;
+        try
+        {
+            string wanted = Path.Combine(mod.Folder, $"settings.{(chinese ? Texts.SimplifiedChinese : Texts.English)}.json"), shown = Path.Combine(mod.Folder, "settings.json");
+            if (!File.Exists(wanted)) return;
+            byte[] texts = File.ReadAllBytes(wanted);
+            if (File.Exists(shown) && File.ReadAllBytes(shown).AsSpan().SequenceEqual(texts)) return;
+            File.WriteAllBytes(shown + ".tmp", texts);
+            File.Move(shown + ".tmp", shown, overwrite: true);
+            mod.Log($"Language: the settings are in {(chinese ? "Simplified Chinese" : "English")} now; open them anew in Waypoint to see it.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            mod.Log($"Language: the settings' texts could not be changed ({ex.Message}).");
+        }
+    }
+
     /// <summary>The client tables: served while their feature is on (Genesis Tree's only with its 3.27 node values on),
     /// taken out while it is off. The client reads them when it starts.</summary>
     static void SyncClientTables(IModContext mod, PyrosTweaksSettings s)
@@ -120,6 +147,8 @@ public sealed partial class PyrosTweaksMod : IMod, IDisposable
                 mod.Log($"Client tables: no {clientMod} (install the mod with Waypoint), so the client shows no changes.");
                 return;
             }
+            // The same files the client half reads its settings from, so both see the same passive fingerprint and radii.
+            var file = PyrosTweaksSettingsFile.Read(root);
             bool Wanted(string feature) => feature switch
             {
                 PyrosTweaks.CosmeticTiers => s.CosmeticTiers.Enabled,
@@ -127,10 +156,12 @@ public sealed partial class PyrosTweaksMod : IMod, IDisposable
                 PyrosTweaks.GenesisTree => s.GenesisTree.Enabled && s.GenesisTree.RevertNodes,
                 PyrosTweaks.HidePhasingVisual => s.HidePhasingVisual.Enabled,
                 PyrosTweaks.RestoredNerfs => s.RestoredNerfs.Enabled && s.RestoredNerfs.SentinelOfRadiance,
+                PyrosTweaks.JewelRadius => file.Enabled(PyrosTweaks.JewelRadius),
                 _ => false,
             };
-            // The same files the client half reads its settings from, so both see the same passive fingerprint.
-            string fingerprint = PyrosTweaksSettingsFile.Read(root).PassiveFingerprint();
+            string fingerprint = file.PassiveFingerprint();
+            if (file.Enabled(PyrosTweaks.JewelRadius) && PyrosTweaks.UpdateJewelRadii(PyrosTweaks.BuiltDir(clientMod), file))
+                mod.Log("Client tables: Jewel Radius' sizes updated.");
             foreach (string line in PyrosTweaks.SyncClientTables(PyrosTweaks.BuiltDir(clientMod), clientMod, Wanted, fingerprint))
                 mod.Log($"Client tables: {line}.");
         }

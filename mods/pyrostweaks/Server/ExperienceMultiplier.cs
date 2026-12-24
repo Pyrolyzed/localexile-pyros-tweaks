@@ -13,6 +13,7 @@
 // AscendancyRules.AwardPointsHook, QuestStaticRewards.BookPointsHook and AtlasPointRules.PointsHook come with the core
 // patch in core-patch/ (progression-hooks.patch), Progression.LevelDifferencePenaltyHook with level-penalty-hook.patch.
 using System.Globalization;
+using PyrosTweaksShared;
 
 public sealed record ExperienceMultiplierSettings(bool Enabled, double Multiplier, int PassivePointsPerLevel,
     int AscendancyPointsPerLabyrinth, int SkillBookPoints, double AtlasNormalMaps = 1, double AtlasUniqueMaps = 1,
@@ -88,13 +89,13 @@ public sealed class ExperienceMultiplierTweak : ITweak
             GameServer.Core.World.Progression.LevelDifferencePenaltyHook = _levelPenalty = (playerLevel, monsterLevel, kept) =>
                 Math.Max(0, 1 - (1 - kept) * (playerLevel < monsterLevel ? lowPenalty : highPenalty));
 
-        GameEvents.Command(id, "xp_mult", $"/xp_mult <{Min}-{Max}> (kill experience multiplier, decimals allowed)", (conn, args) =>
+        GameEvents.Command(id, "xp_mult", Texts.Of("/xp_mult <{0}-{1}> (kill experience multiplier, decimals allowed)", Min, Max), (conn, args) =>
         {
             if (args.Length != 1 || !TryRead(args[0], out double value) || value < Min || value > Max)
-                return conn.Commands!.Reply($"Usage: /xp_mult <{Min}-{Max}>, e.g. /xp_mult 1.5  now: x{Show(multiplier)}");
+                return conn.Commands!.Reply(Texts.Of("Usage: /xp_mult <{0}-{1}>, e.g. /xp_mult 1.5  now: x{2}", Min, Max, Show(multiplier)));
             value = Math.Round(value, 2);
             mod.SaveSettings(all with { Experience = settings with { Multiplier = value } });
-            return conn.Commands!.Reply($"Kill experience is now x{Show(value)}.");
+            return conn.Commands!.Reply(Texts.Of("Kill experience is now x{0}.", Show(value)));
         });
 
         mod.Log($"Experience Multiplier: kill experience x{Show(multiplier)}, {perLevel} passive point(s) per level, " +

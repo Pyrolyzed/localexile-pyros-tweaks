@@ -9,8 +9,8 @@ public static partial class PyrosTweaks
 {
     /// <summary>The settings groups (settings.json), one per feature.</summary>
     public const string AutoLevelGems = "autoLevelGems", CosmeticTiers = "cosmeticTiers", Experience = "experience",
-        FoulbornAffinity = "foulbornAffinity", GambleCharacterLevel = "gambleCharacterLevel", GenesisTree = "genesisTree",
-        HidePhasingVisual = "hidePhasingVisual", IgnoreLevelRequirements = "ignoreLevelRequirements", MapReveal = "mapReveal", PackScaling = "packScaling", PassiveMultiplier = "passiveMultiplier",
+        FoulbornAffinity = "foulbornAffinity", GambleCharacterLevel = "gambleCharacterLevel", GemPicker = "gemPicker", GenesisTree = "genesisTree",
+        HidePhasingVisual = "hidePhasingVisual", IgnoreLevelRequirements = "ignoreLevelRequirements", JewelRadius = "jewelRadius", MapReveal = "mapReveal", PackScaling = "packScaling", PassiveMultiplier = "passiveMultiplier",
         RestoredNerfs = "restoredNerfs", StashLimits = "stashLimits";
 
     /// <summary>The client mod's folder (Client/Mods/pyrostweaks) from the LocalExile folder.</summary>
@@ -25,6 +25,7 @@ public static partial class PyrosTweaks
         (FoulbornAffinity, "Data/StashTabAffinities.datc64"),
         (GenesisTree, "Data/PassiveSkills.datc64"),
         (HidePhasingVisual, "Data/BuffVisuals.datc64"),
+        (JewelRadius, JewelRadiusRules.Table),
         (RestoredNerfs, "Data/GrantedEffectStatSetsPerLevel.datc64"),
     ];
 
@@ -71,6 +72,29 @@ public static partial class PyrosTweaks
         }
         report.AddRange(SyncPassiveTables(tablesDir, clientModDir, wanted(GenesisTree), passiveFingerprint));
         return report;
+    }
+
+    /// <summary>Jewel Radius' three sizes, as the settings have them.</summary>
+    public static int[] JewelRadii(PyrosTweaksSettingsFile settings)
+    {
+        // A number the settings do not allow is the game's own, as the server reads it.
+        double Size(int i) => settings.Value(JewelRadius, JewelRadiusRules.Keys[i]) is JsonValue v && v.GetValueKind() == JsonValueKind.Number
+            && v.TryGetValue(out double number) && number is >= JewelRadiusRules.Least and <= JewelRadiusRules.Most and var size
+            && Math.Floor(size) == size ? size : JewelRadiusRules.Stock[i];
+        return JewelRadiusRules.Sizes(Size(0), Size(1), Size(2));
+    }
+
+    /// <summary>Puts the current sizes into the kept table of radii, so that a changed size is there at the next game start
+    /// instead of the one after. False when there is none yet or it has them.</summary>
+    public static bool UpdateJewelRadii(string tablesDir, PyrosTweaksSettingsFile settings)
+    {
+        string path = Path.Combine(tablesDir, JewelRadiusRules.Table.Replace('/', Path.DirectorySeparatorChar));
+        if (!File.Exists(path)) return false;
+        byte[] table = File.ReadAllBytes(path), changed = JewelRadiusRules.WithSizes(table, JewelRadii(settings));
+        if (table.AsSpan().SequenceEqual(changed)) return false;
+        File.WriteAllBytes(path + ".tmp", changed);
+        File.Move(path + ".tmp", path, overwrite: true);
+        return true;
     }
 
     public const string PassiveTable = "Data/PassiveSkills.datc64";
@@ -144,6 +168,10 @@ public sealed class PyrosTweaksSettingsFile
         if (Get(Get(_user, group) as JsonObject, name) is { } user) return user;
         return Get(Get(Get(Get(_declared, group) as JsonObject, "settings") as JsonObject, name) as JsonObject, "default");
     }
+
+    /// <summary>A setting outside the groups, as text.</summary>
+    public string? Text(string name) =>
+        (Get(_user, name) ?? Get(Get(_declared, name) as JsonObject, "default")) is JsonValue v && v.TryGetValue(out string? text) ? text : null;
 
     /// <summary>What the passive tables depend on: every value of the Passive Multiplier, Genesis Tree and Restored Nerfs
     /// groups. Both halves compute it from the same files, so the server half knows whether the client half's finished

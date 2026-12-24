@@ -5,7 +5,7 @@ using PyrosTweaksShared;
 namespace PyrosTweaksClient;
 
 /// <summary>
-/// The replaced client tables (Cosmetic Tiers, Foulborn Affinity, Genesis Tree, Hide Phasing Visual, Restored Nerfs' Sentinel), built when the game starts from the
+/// The replaced client tables (Cosmetic Tiers, Foulborn Affinity, Genesis Tree, Hide Phasing Visual, Jewel Radius, Restored Nerfs' Sentinel), built when the game starts from the
 /// client's stock tables (<see cref="ClientTableBuilder"/>) into Client/Mods/.pyrostweaks/built/ (kept across reinstalls), so the mod ships no game
 /// data. The ones whose feature is on are copied into files/, which LECE serves from the client's first read; the server
 /// half keeps files/ in step with the settings before the client starts. A table that only now appears in files/ is also
@@ -28,9 +28,11 @@ public static class ClientTables
         {
             // 20 MB for one skill's two values: only made while it is wanted.
             if (feature == PyrosTweaks.RestoredNerfs && !settings.On(feature, RestoredNerfsRules.SentinelKey)) continue;
+            // Made for the sizes in the settings.
+            if (feature == PyrosTweaks.JewelRadius && !settings.Enabled(feature)) continue;
             try
             {
-                byte[]? bytes = Build(files, clientMod, feature, table);
+                byte[]? bytes = Build(files, clientMod, feature, table, settings);
                 if (bytes is null) { log.Warn($"Pyro's Tweaks: could not read the stock {table}; {feature} shows nothing in the client."); continue; }
                 string path = Path.Combine(built, table.Replace('/', Path.DirectorySeparatorChar));
                 if (File.Exists(path) && File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes)) continue;
@@ -82,7 +84,7 @@ public static class ClientTables
         return passiveSkills;
     }
 
-    static byte[]? Build(IFileOverlayService files, string clientMod, string feature, string table)
+    static byte[]? Build(IFileOverlayService files, string clientMod, string feature, string table, PyrosTweaksSettingsFile settings)
     {
         if (Base(files, clientMod, feature, table) is not { } stock) return null;
         return feature switch
@@ -92,6 +94,7 @@ public static class ClientTables
             PyrosTweaks.GenesisTree => files.ReadStockGameFile("Data/Stats.datc64") is { } stats
                 ? ClientTableBuilder.GenesisTree(stock, stats, ClientTableBuilder.GenesisValues()) : null,
             PyrosTweaks.HidePhasingVisual => ClientTableBuilder.HidePhasingVisual(stock),
+            PyrosTweaks.JewelRadius => JewelRadiusRules.WithSizes(stock, PyrosTweaks.JewelRadii(settings)),
             PyrosTweaks.RestoredNerfs => files.ReadStockGameFile("Data/Stats.datc64") is { } stats
                 ? ClientTableBuilder.SkillLevelValues(stock, stats,
                     [RestoredNerfsRules.SentinelRadiusStat, RestoredNerfsRules.SentinelBurnStat],

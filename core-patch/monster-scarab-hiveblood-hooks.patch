@@ -1,8 +1,8 @@
 diff --git a/Modules/Core/Content/Breach/BreachHiveblood.cs b/Modules/Core/Content/Breach/BreachHiveblood.cs
-index 7141597..199389c 100644
+index f193cfbfa..20c9ccd62 100644
 --- a/Modules/Core/Content/Breach/BreachHiveblood.cs
 +++ b/Modules/Core/Content/Breach/BreachHiveblood.cs
-@@ -141,13 +141,40 @@ public static class BreachHiveblood
+@@ -142,13 +142,40 @@ public static class BreachHiveblood
          return clamped < 68 ? Math.Max(8, clamped * 2) : 210 + (clamped - 68) * 80;
      }
  
@@ -44,28 +44,24 @@ index 7141597..199389c 100644
      }
  
      /// <summary>Awards Hiveblood from a Breach encounter, scaling by <c>brequel_resource_gained_+%</c>, clamping to
-@@ -158,6 +185,8 @@ public static class BreachHiveblood
+@@ -159,6 +186,8 @@ public static class BreachHiveblood
          if (rawAmount <= 0) return 0;
          int incPct = AreaLeagueStats(player).GetValueOrDefault(Stat.BrequelResourceGainedPlusPct);
-         int scaled = Math.Max(1, (int)Math.Round(rawAmount * Math.Max(0.1, (100 + incPct) / 100.0)));
-+        scaled = Hooked(GainHook, player, scaled, nameof(GainHook));
+         long scaled = Math.Max(1L, (long)Math.Round(rawAmount * Math.Max(0.1, (100L + incPct) / 100.0)));
++        scaled = Hooked(GainHook, player, (int)Math.Min(int.MaxValue, scaled), nameof(GainHook));
 +        if (scaled <= 0) return 0;
          int cap = Capacity(player);
          int added = 0;
          bool hitCap = false;
-@@ -165,9 +194,9 @@ public static class BreachHiveblood
-         Mutate(player, state =>
+@@ -168,7 +197,7 @@ public static class BreachHiveblood
          {
-             int before = Math.Max(0, state.Balance);
--            int next = Math.Min(cap, before + scaled);
--            added = next - before;
--            hitCap = before < cap && before + scaled > cap;   // once, when this award reaches the cap
-+            int next = (int)Math.Min(cap, (long)before + scaled);
-+            added = Math.Max(0, next - before);   // none while the balance is above a lowered cap
-+            hitCap = before < cap && (long)before + scaled > cap;   // once, when this award reaches the cap
-             if (added <= 0) return false;
-             state.Balance = next;
-             return true;
+             long before = Math.Max(0, state.Balance);
+             long total = before + scaled;
+-            int next = (int)Math.Min(cap, total);
++            int next = (int)Math.Max(before, Math.Min(cap, total));   // a balance above a lowered cap stays
+             added = next - (int)before;
+             hitCap = before < cap && total >= cap;   // once, when this award reaches the cap
+             int warnThreshold = (int)(cap * 0.9);
 diff --git a/Modules/Core/Content/Legion/LegionStasis.cs b/Modules/Core/Content/Legion/LegionStasis.cs
 index 852f5b5..123d042 100644
 --- a/Modules/Core/Content/Legion/LegionStasis.cs

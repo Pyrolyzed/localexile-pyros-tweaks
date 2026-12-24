@@ -30,8 +30,9 @@ public sealed class RollBiasTweak : ITweak
         if (unique != 0)
             UniqueCatalog.ValueRollHook = _values = (row, section, stat, range, random) =>
             {
-                // Explicit modifiers only: a unique's implicit, hidden and enchantment rows keep the game's roll.
-                if (section != ModSection.Explicit || stat >= row.Stats.Count) return Even(range, random);
+                // Explicit modifiers only: a unique's implicit, hidden and enchantment rows keep the game's roll, and so does a
+                // value that picks something (which support gem, which ring).
+                if (section != ModSection.Explicit || stat >= row.Stats.Count || directions.IsChoice(row.Stats[stat].Id)) return Even(range, random);
                 int steps = Pick(range.Max - range.Min + 1, unique, random);
                 return directions.HigherIsBetter(row.Stats[stat].Id) ? range.Min + steps : range.Max - steps;
             };
@@ -88,7 +89,16 @@ sealed class StatDirections
         "summoned_skeletons_fire_damage_%_of_maximum_life_taken_per_minute", "vaal_skill_soul_gain_preventation_duration_+%",
     };
 
+    /// <summary>Stats whose value picks something instead of being an amount, beside those named an index: a Timeless Jewel's
+    /// seed and conqueror, Thread of Hope's ring, a haunting, a minion type, fishing gear.</summary>
+    static readonly HashSet<string> Choices = new(StringComparer.Ordinal)
+    {
+        "local_unique_jewel_alternate_tree_seed", "local_unique_jewel_alternate_tree_keystone", "local_jewel_variable_ring_radius_value",
+        "item_is_haunted", "maximum_number_of_X_minion_type_doubled", "fishing_hook_type", "fishing_lure_type",
+    };
+
     readonly Dictionary<uint, bool> _byKey = [];
+    readonly HashSet<uint> _choices = [];
 
     /// <summary>Reads the stats' ids and the ordinary affixes (Mods GenerationType 1 and 2) once.</summary>
     public StatDirections()
@@ -115,8 +125,13 @@ sealed class StatDirections
             bool higher = signs.TryGetValue(row, out int sign) && sign != 0 ? sign > 0
                 : !LowerIsBetter.Contains(id) && !id.EndsWith("_-2%_per_1", StringComparison.Ordinal);
             _byKey[(uint)row + 1] = higher;
+            if (Choices.Contains(id) || id.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '_').EndsWith("_index", StringComparison.Ordinal))
+                _choices.Add((uint)row + 1);
         }
     }
+
+    /// <summary>Whether a stat's value picks something, so that no value of it is better.</summary>
+    public bool IsChoice(uint key) => _choices.Contains(key);
 
     /// <summary>By the stat's key (Stats.dat row + 1); a stat the tables do not have counts as more is better.</summary>
     public bool HigherIsBetter(uint key) => _byKey.GetValueOrDefault(key, true);
