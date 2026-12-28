@@ -12,7 +12,7 @@ Pyrolyzed 的 LocalExile 调整合集。每项功能在 Waypoint 的设置中都
 | Waypoint 中的模组 | 核心补丁 | 功能 |
 |---|---|---|
 | **Pyro's Tweaks** | 不需要 | 下面第一张表 |
-| **Pyro's Tweaks Core Patch** | 三个 | 两张表的全部功能 |
+| **Pyro's Tweaks Core Patch** | 四个 | 两张表的全部功能 |
 
 两者都需要包含 LocalExile#2549（2026-12-22 合并）的 LocalExile `main`，或 0.9.1 之后的版本。
 
@@ -60,11 +60,12 @@ Pyrolyzed 的 LocalExile 调整合集。每项功能在 Waypoint 的设置中都
 | 珠宝范围 | 为小、中、大范围设置其他大小，对每个具有这些范围的珠宝有效：永恒珠宝为大，逃脱不能为小。希望之弦的环保持不变。大小为天赋树上的距离。更改后请重启游戏，使提示和圆圈相符。 |
 | 金司马区地图奖励 | 按类别乘以地图队伍带回的奖励。1 为原版数量，0 则去除该类，小数为几率：1.5 即有一半几率多得一份。对此后完成的地图生效。如果奖励超出窗口显示的数量，请先取走一些再重新打开。 |
 | 词缀偏向 | 通货、工艺台和掉落给予你的装备、珠宝和药剂的词缀有多好。阶级偏向在物品等级允许的范围内使较高阶级更常出现；数值偏向在每个词缀的范围内移动数值。100 总是给予最好的，-100 总是最差的，0 为原版。地图之类的物品不受影响。当「数值偏向」对传奇词缀设有偏向时，传奇物品以其为准。 |
+| 插槽偏向 | 新物品有多少插槽、连接和彩色插槽，以及工匠石、链结石和幻色石给予多少。大于 0 时更多更常出现，小于 0 时更少，0 为原版。任何随机都不会更容易超过物品等级所允许的插槽数。 |
 
 ## 安装
 
 1. 仅 Pyro's Tweaks Core Patch 需要：关闭 LocalExile，在源码目录中用 `git apply` 应用 [core-patch](core-patch) 中的
-   `monster-ground-damage.patch`、`monster-scarab-hiveblood-hooks.patch` 和 `item-roll-hooks-2.patch`，然后运行
+   `monster-ground-damage.patch`、`monster-scarab-hiveblood-hooks.patch`、`item-roll-hooks-2.patch` 和 `socket-roll-hooks.patch`，然后运行
    `dotnet build GameServer.slnx`。发行版安装请运行 `core-patch\install-core-patches.ps1 -LocalExile <安装目录>`。
 2. 在 Waypoint → Mods 中添加仓库 `Pyrolyzed/localexile-pyros-tweaks`，然后安装其中一个模组。
 3. 第一次请启动游戏两次：第一次启动会用你自己的客户端生成被替换的数据表，部分内容从第二次启动开始显示。

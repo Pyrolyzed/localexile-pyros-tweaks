@@ -10,6 +10,7 @@ public sealed partial record PyrosTweaksSettings
     public ModifierBiasSettings ModifierBias { get; init; } = new(false, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     public MonsterMultipliersSettings MonsterMultipliers { get; init; } = new(false, 1, 1, 1, 1, 1, 1);
     public ScarabPowerSettings ScarabPower { get; init; } = new(false, 1);
+    public SocketBiasSettings SocketBias { get; init; } = new(false, 0, 0, 0, 0, 0, 0);
 }
 
 public sealed partial class PyrosTweaksMod
@@ -23,5 +24,6 @@ public sealed partial class PyrosTweaksMod
         Start(mod, settings, "Kingsmarch Mapping", settings.KingsmarchMapping.Enabled, new KingsmarchMappingTweak());
         Start(mod, settings, "Monster Multipliers", settings.MonsterMultipliers.Enabled, new MonsterMultipliersTweak());
         Start(mod, settings, "Scarab Power", settings.ScarabPower.Enabled, new ScarabPowerTweak());
+        Start(mod, settings, "Socket Bias", settings.SocketBias.Enabled, new SocketBiasTweak());
     }
 }

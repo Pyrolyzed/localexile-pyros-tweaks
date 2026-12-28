@@ -12,7 +12,7 @@ It comes as two mods; install one of them:
 | Mod in Waypoint | Core patches | Features |
 |---|---|---|
 | **Pyro's Tweaks** | none | all below, except the ones marked *Core Patch* |
-| **Pyro's Tweaks Core Patch** | three | all |
+| **Pyro's Tweaks Core Patch** | four | all |
 
 Both need LocalExile `main` with LocalExile#2549 (merged 2026-12-22), or a release after 0.9.1.
 
@@ -50,6 +50,7 @@ Both need LocalExile `main` with LocalExile#2549 (merged 2026-12-22), or a relea
 | Roll Bias | Unique modifier values and armour base defences biased toward their best (or worst) end; 100 always rolls the max |
 | Scarab Power (*Core Patch*) | Multiplies the amounts and chances of the scarabs used with a map |
 | Shotgunning | Every projectile of your skills can hit the same enemy (Volley, GMP...), impact explosions included |
+| Socket Bias (*Core Patch*) | Biases how many sockets, links and coloured sockets new items get, and what Jeweller's, Fusing and Chromatic Orbs give. No roll gets likelier to pass the item level's socket limit |
 | Stash Limits | Gem and Flask tabs up to 255 rows, special tab stacks up to 65,535 |
 | Trigger Cooldowns | Cooldown multipliers for each trigger support gem (CoC, CWC's interval, CwDT, Spellslinger...) and one for all item triggers (Mjolner, Cospri's, Poet's Pen...) |
 | Voices Passives | The weights of a Voices' 1, 3, 5 or 7 added passives |
@@ -80,6 +81,10 @@ GambleCharacterLevel, Genesis327, PackScaling, PassiveMultiplier and StashLimits
 
      ```powershell
      git apply 'D:\Games\LocalExile\My Mods\PyrosTweaks\core-patch\item-roll-hooks-2.patch'
+     ```
+
+     ```powershell
+     git apply 'D:\Games\LocalExile\My Mods\PyrosTweaks\core-patch\socket-roll-hooks.patch'
      ```
 
      ```powershell
@@ -117,6 +122,7 @@ Bump the version in the mod's `mod.json` (`mods/pyrostweaks` or `mods/pyrostweak
 | `item-roll-hooks-2` | `ItemRollScope` (`ValueHook`, `AffixHook`), `GameEvents.GambleRolls`, `RadiusJewelCatalogue.RadiusHook`, `Item.SentModsOf`, `GameHooks.GemTransfiguration`, the `settlers_mapping` reward pool | Gambling, Modifier Bias, Jewel Radius, Gem Picker, Kingsmarch Mapping |
 | `monster-ground-damage` | Boss fights' own ground and beam damage follows `MonsterScaling.Damage` | Monster Multipliers |
 | `monster-scarab-hiveblood-hooks` | `GameHooks.MonsterStatsComposed`, `MonsterScaling`, `MapRunCatalog.ScarabStatHook`, `BreachHiveblood.GainHook`, `CapacityHook` | Monster Multipliers, Scarab Power, Hiveblood |
+| `socket-roll-hooks` | `SocketRolls` (`WeightsHook`, `NonWhiteHook`) | Socket Bias |
 | `stash-league-layout` | a new league's stash copies Standard's tab layout; `AccountStash.UpgradeToPremium` | (optional, no feature needs it) |
 
 `core-patch/merged/` has the patches of earlier versions, whose hooks are in LocalExile now.

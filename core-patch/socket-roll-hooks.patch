@@ -1,0 +1,262 @@
+diff --git a/Modules/Core/NPC/Vendors/Gambling.cs b/Modules/Core/NPC/Vendors/Gambling.cs
+index e5192f8..bddff9e 100644
+--- a/Modules/Core/NPC/Vendors/Gambling.cs
++++ b/Modules/Core/NPC/Vendors/Gambling.cs
+@@ -273,8 +273,28 @@ static class Gambling
+         int capacity = CurrencyEffects.SocketCapacity(item, type);
+         if (capacity == 0 || type.HasOneSocket) return item;
+         var row = SocketTable.Last(r => r.ItemLevel <= itemLevel);
+-        int sockets = Math.Min(capacity, Pick(row.Sockets, random) + 1);
+-        int largest = Math.Min(sockets, Pick(row.Links, random) + 1);
++        int sockets, largest;
++        if (SocketRolls.WeightsHook is null)
++        {
++            sockets = Math.Min(capacity, Pick(row.Sockets, random) + 1);
++            largest = Math.Min(sockets, Pick(row.Links, random) + 1);
++        }
++        else
++        {
++            // What lies above the capacity, or above the sockets there are to link, counts as the most there can be.
++            static double[] Within(int[] weights, int most)
++            {
++                var within = new double[most];
++                for (int i = 0; i < weights.Length; i++) within[Math.Min(i, most - 1)] += weights[i];
++                return within;
++            }
++            double[] counts = Within(row.Sockets, capacity);
++            SocketRolls.Weigh(SocketRolls.Kind.Sockets, counts, CurrencyEffects.MaximumSockets(item, type));
++            sockets = SocketRolls.Draw(counts, random);
++            double[] groups = Within(row.Links, sockets);
++            SocketRolls.Weigh(SocketRolls.Kind.Links, groups);
++            largest = SocketRolls.Draw(groups, random);
++        }
+         var links = new List<byte> { (byte)largest };
+         for (int left = sockets - largest; left > 0;)
+         {
+diff --git a/src/GameServer.Gateway/Item/CurrencyEffects.cs b/src/GameServer.Gateway/Item/CurrencyEffects.cs
+index 069b5cd..0dc2bbd 100644
+--- a/src/GameServer.Gateway/Item/CurrencyEffects.cs
++++ b/src/GameServer.Gateway/Item/CurrencyEffects.cs
+@@ -797,6 +797,16 @@ public static class CurrencyEffects
+             return (Links: g, Weight: weight);
+         }).ToArray();
+         if (choices.Length == 0) return null;
++        if (SocketRolls.WeightsHook is not null)
++        {
++            // The hook weighs the sizes; the layouts of a size share its weight as before.
++            var bySize = new double[count];
++            foreach (var choice in choices) bySize[choice.Links.Max() - 1] += choice.Weight;
++            var changed = bySize.ToArray();
++            SocketRolls.Weigh(SocketRolls.Kind.OrbOfFusing, changed);
++            choices = [.. choices.Select(c => (c.Links, c.Weight * changed[c.Links.Max() - 1] / bySize[c.Links.Max() - 1]))
++                .Where(c => c.Item2 > 0)];
++        }
+         double roll = random.NextDouble() * choices.Sum(c => c.Weight);
+         foreach (var choice in choices)
+         {
+@@ -848,6 +858,13 @@ public static class CurrencyEffects
+         var allowed = choices.Where(c => c.Count >= abyss.Length && c.Count <= max && c.Count != item.Sockets.Count)
+             .Select(c => (c.Count, Weight: c.Count >= boostedMinSockets ? c.Weight * qualityBonus : c.Weight)).ToArray();
+         if (allowed.Length == 0) return null;
++        if (SocketRolls.WeightsHook is not null)
++        {
++            var weights = new double[max];
++            foreach (var choice in allowed) weights[choice.Count - 1] = choice.Weight;
++            SocketRolls.Weigh(SocketRolls.Kind.JewellersOrb, weights);
++            allowed = [.. allowed.Select(c => (c.Count, weights[c.Count - 1])).Where(c => c.Item2 > 0)];
++        }
+         double roll = random.NextDouble() * allowed.Sum(c => c.Weight);
+         int count = allowed[^1].Count;
+         foreach (var choice in allowed)
+@@ -904,7 +921,8 @@ public static class CurrencyEffects
+     {
+         bool noWhite = item.Rarity == ItemRarity.Unique
+             && ItemModStats.LocalValue(item, mods, Stat.LocalSocketsCannotBeWhite) > 0;
+-        return noWhite || random.NextDouble() < SocketColours.NonWhiteChance(item.ItemLevel, item.Quality, chromatic: true)
++        return noWhite || random.NextDouble() < SocketRolls.NonWhite(
++                SocketColours.NonWhiteChance(item.ItemLevel, item.Quality, chromatic: true), chromatic: true)
+             ? AllowedColour(item, mods, requirements, random) : SocketColour.White;
+     }
+ 
+diff --git a/src/GameServer.Gateway/Item/ItemCatalog.cs b/src/GameServer.Gateway/Item/ItemCatalog.cs
+index 0c147c6..bd4486d 100644
+--- a/src/GameServer.Gateway/Item/ItemCatalog.cs
++++ b/src/GameServer.Gateway/Item/ItemCatalog.cs
+@@ -1222,6 +1222,7 @@ public sealed class ItemCatalog
+             weights[m] = w;
+             total += w;
+         }
++        SocketRolls.Weigh(SocketRolls.Kind.Links, weights[1..]);
+         int chosenMax = 1;
+         if (total > 0)
+         {
+@@ -1257,12 +1258,28 @@ public sealed class ItemCatalog
+             total += capacity == 4 ? entry.FourSocketWeight : entry.Weight;
+         }
+         if (total == 0) return ([], null);
+-        int roll = random.Next(total), count = 0;
+-        do
++        int count = 0;
++        if (SocketRolls.WeightsHook is null)
+         {
+-            var entry = DropSocketCounts[count++];
+-            roll -= capacity == 4 ? entry.FourSocketWeight : entry.Weight;
+-        } while (roll >= 0);
++            int roll = random.Next(total);
++            do
++            {
++                var entry = DropSocketCounts[count++];
++                roll -= capacity == 4 ? entry.FourSocketWeight : entry.Weight;
++            } while (roll >= 0);
++        }
++        else
++        {
++            Span<double> weights = stackalloc double[maximum];
++            int allowed = 0;
++            for (int i = 0; i < maximum; i++)
++            {
++                weights[i] = capacity == 4 ? DropSocketCounts[i].FourSocketWeight : DropSocketCounts[i].Weight;
++                if (DropSocketCounts[i].Level <= level) allowed = i + 1;
++            }
++            SocketRolls.Weigh(SocketRolls.Kind.Sockets, weights, allowed);
++            count = SocketRolls.Draw(weights, random);
++        }
+         var sockets = new List<ItemSocket>(count);
+         var requirements = Requirements(type);
+         for (int i = 0; i < count; i++)
+diff --git a/src/GameServer.Gateway/Item/SocketColours.cs b/src/GameServer.Gateway/Item/SocketColours.cs
+index 26113f3..bbf6477 100644
+--- a/src/GameServer.Gateway/Item/SocketColours.cs
++++ b/src/GameServer.Gateway/Item/SocketColours.cs
+@@ -31,7 +31,7 @@ public static class SocketColours
+     /// which makes every socket one of the three colours.</summary>
+     public static SocketColour Roll((int Str, int Dex, int Int) requirements, int itemLevel, int quality, Random random,
+         bool chromatic = false, bool noWhite = false) =>
+-        noWhite || random.NextDouble() < NonWhiteChance(itemLevel, quality, chromatic)
++        noWhite || random.NextDouble() < SocketRolls.NonWhite(NonWhiteChance(itemLevel, quality, chromatic), chromatic)
+             ? Colour(requirements, random) : SocketColour.White;
+ 
+     /// <summary>A forced colour: red, green or blue, weighted by the base's strength, dexterity and intelligence
+diff --git a/src/GameServer.Gateway/Item/SocketRolls.cs b/src/GameServer.Gateway/Item/SocketRolls.cs
+new file mode 100644
+index 0000000..7340c7a
+--- /dev/null
++++ b/src/GameServer.Gateway/Item/SocketRolls.cs
+@@ -0,0 +1,92 @@
++/// <summary>How many sockets an item gets, how many of them are linked and how many are coloured, for mods that change the
++/// odds. A hook only moves the odds between outcomes the game itself can give there: one with no weight keeps none, and no
++/// outcome above the item level's socket limit gets likelier. With no hook set every roll is the game's own.
++/// Hooks run wherever items are made, vendors' stock under the save lock included: they must only calculate, and quickly.</summary>
++public static class SocketRolls
++{
++    public enum Kind
++    {
++        /// <summary>The number of sockets of a new item (a drop, a reward, a vendor's or a gambled one) or of one a
++        /// Vaal Orb rerolls.</summary>
++        Sockets,
++        /// <summary>The largest linked group of newly rolled sockets, a Jeweller's Orb's included.</summary>
++        Links,
++        /// <summary>The number of sockets a Jeweller's Orb gives.</summary>
++        JewellersOrb,
++        /// <summary>The largest linked group an Orb of Fusing gives.</summary>
++        OrbOfFusing,
++    }
++
++    static Action<Kind, double[]>? _weights;
++    static Func<double, bool, double>? _nonWhite;
++
++    /// <summary>Changes the weights of a roll in place: entry n - 1 is the weight of n sockets, or of a largest group of n.
++    /// Weights only count beside each other.</summary>
++    public static Action<Kind, double[]>? WeightsHook
++    {
++        get => Volatile.Read(ref _weights);
++        set => Volatile.Write(ref _weights, value);
++    }
++
++    /// <summary>Changes the chance (0 to 1) that a socket is red, green or blue instead of white. The flag tells the rolls of
++    /// Chromatic Orbs and of the bench's non-white crafts from those of new sockets. Sockets that are always coloured or
++    /// always white do not ask.</summary>
++    public static Func<double, bool, double>? NonWhiteHook
++    {
++        get => Volatile.Read(ref _nonWhite);
++        set => Volatile.Write(ref _nonWhite, value);
++    }
++
++    /// <summary>Puts a roll's weights through the hook. Only the first <paramref name="limit"/> entries are given to it; the
++    /// ones above keep their share of the whole.</summary>
++    public static void Weigh(Kind kind, Span<double> weights, int limit = int.MaxValue)
++    {
++        if (WeightsHook is not { } hook) return;
++        var own = weights[..Math.Min(weights.Length, Math.Max(0, limit))];
++        double before = 0;
++        foreach (double w in own) before += w;
++        if (!(before > 0)) return;
++        double[] changed = own.ToArray();
++        try { hook(kind, changed); }
++        catch (Exception ex)
++        {
++            Console.WriteLine($"[events] SocketRolls.{nameof(WeightsHook)} failed for {kind}: {ex.Message}");
++            return;
++        }
++        double after = 0;
++        for (int i = 0; i < changed.Length; i++)
++        {
++            if (!(own[i] > 0) || !double.IsFinite(changed[i]) || changed[i] < 0) changed[i] = 0;
++            after += changed[i];
++        }
++        if (!(after > 0) || !double.IsFinite(after)) return;
++        for (int i = 0; i < changed.Length; i++) own[i] = changed[i] / after * before;
++    }
++
++    /// <summary>Draws the entry of a roll's weights, from 1.</summary>
++    public static int Draw(ReadOnlySpan<double> weights, Random random)
++    {
++        double total = 0;
++        foreach (double w in weights) total += w;
++        double roll = random.NextDouble() * total;
++        int last = 1;
++        for (int i = 0; i < weights.Length; i++)
++        {
++            if (!(weights[i] > 0)) continue;
++            last = i + 1;
++            if ((roll -= weights[i]) < 0) break;
++        }
++        return last;
++    }
++
++    internal static double NonWhite(double chance, bool chromatic)
++    {
++        if (NonWhiteHook is not { } hook) return chance;
++        try { return hook(chance, chromatic) is var changed && double.IsFinite(changed) ? Math.Clamp(changed, 0, 1) : chance; }
++        catch (Exception ex)
++        {
++            Console.WriteLine($"[events] SocketRolls.{nameof(NonWhiteHook)} failed: {ex.Message}");
++            return chance;
++        }
++    }
++}
+diff --git a/src/GameServer.Gateway/NPC/VendorStock.cs b/src/GameServer.Gateway/NPC/VendorStock.cs
+index 5751fe5..75d4002 100644
+--- a/src/GameServer.Gateway/NPC/VendorStock.cs
++++ b/src/GameServer.Gateway/NPC/VendorStock.cs
+@@ -96,8 +96,18 @@ public static class VendorStock
+                 ? new[] { (Count: 1, Weight: 100), (Count: 2, Weight: 90), (Count: 3, Weight: 80), (Count: 4, Weight: 30) }
+                 : new[] { (Count: 1, Weight: 50), (Count: 2, Weight: 120), (Count: 3, Weight: 100),
+                     (Count: 4, Weight: 30), (Count: 5, Weight: 5), (Count: 6, Weight: 1) }).Where(c => c.Count <= max).ToArray();
+-            int draw = random.Next(choices.Sum(c => c.Weight)), sockets = 1;
+-            foreach (var c in choices) { draw -= c.Weight; if (draw < 0) { sockets = c.Count; break; } }
++            int sockets = 1;
++            if (SocketRolls.WeightsHook is null)
++            {
++                int draw = random.Next(choices.Sum(c => c.Weight));
++                foreach (var c in choices) { draw -= c.Weight; if (draw < 0) { sockets = c.Count; break; } }
++            }
++            else
++            {
++                double[] weights = [.. choices.Select(c => (double)c.Weight)];
++                SocketRolls.Weigh(SocketRolls.Kind.Sockets, weights);
++                sockets = choices[SocketRolls.Draw(weights, random) - 1].Count;
++            }
+             var links = ItemCatalog.RollSocketLinks(sockets, random);
+             item = item with { Sockets = [.. Enumerable.Range(0, sockets).Select(_ => new ItemSocket(
+                 SocketColours.Roll(items.Requirements(type), itemLevel, item.Quality, random)))], Links = links };

@@ -92,6 +92,19 @@
         "otherTiers": {"type": "integer", "default": 0, "min": -100, "max": 100, "unit": "%", "label": "Other crafting: tiers", "description": "The tiers from every other currency (Chaos, Alchemy, Alteration, essences, fossils and so on) and from Harvest.", "when": {"enabled": true}},
         "otherValues": {"type": "integer", "default": 0, "min": -100, "max": 100, "unit": "%", "label": "Other crafting: values", "description": "The values from every other currency and from Harvest.", "when": {"enabled": true}}
       }
+    },
+    "socketBias": {
+      "type": "group", "label": "Socket Bias",
+      "description": "How many sockets items get, how many are linked and how many are coloured. Above 0 more is likelier, below 0 fewer: 100 always gives the most the game could roll there, -100 always the fewest, 0 is the game's own odds. No roll gets likelier to pass what the item's level and type allow. What ignores the level in the game still does, such as some Genesis Tree items and chests that add sockets to their items; with a bias those can end up above that limit more often.",
+      "settings": {
+        "enabled": {"type": "bool", "default": false, "label": "Enabled", "description": "Turns Socket Bias on or off."},
+        "sockets": {"type": "integer", "default": 0, "min": -100, "max": 100, "unit": "%", "label": "New items: sockets", "description": "The number of sockets on drops, most rewards, the items vendors restock, gambled magic and rare items, and items a Vaal Orb turns rare. What always has the same number keeps it, such as gambled uniques and quest rewards.", "when": {"enabled": true}},
+        "links": {"type": "integer", "default": 0, "min": -100, "max": 100, "unit": "%", "label": "New items: links", "description": "The size of the largest linked group on those items, and of the links that come with a new number of sockets, as from a Jeweller's Orb. Gambled items have at most five linked, as in the game.", "when": {"enabled": true}},
+        "coloured": {"type": "integer", "default": 0, "min": -100, "max": 100, "unit": "%", "label": "New items: coloured sockets", "description": "How many of the sockets on any new item, quest rewards and gambled uniques too, are red, green or blue instead of white. Which of the three stays up to the item's requirements.", "when": {"enabled": true}},
+        "jewellersOrb": {"type": "integer", "default": 0, "min": -100, "max": 100, "unit": "%", "label": "Jeweller's Orb: sockets", "description": "The number of sockets a Jeweller's Orb gives. As in the game it is never the number the item has now, and sockets it adds are white. Tainted ones, Rog's deals and the Omen of the Jeweller work as before.", "when": {"enabled": true}},
+        "orbOfFusing": {"type": "integer", "default": 0, "min": -100, "max": 100, "unit": "%", "label": "Orb of Fusing: links", "description": "The size of the largest linked group an Orb of Fusing gives. As in the game the links always change. Tainted ones, Rog's deals and the Omen of Connections work as before.", "when": {"enabled": true}},
+        "chromaticOrb": {"type": "integer", "default": 0, "min": -100, "max": 100, "unit": "%", "label": "Chromatic Orb: coloured sockets", "description": "How many sockets a Chromatic Orb colours, a Tainted one and the bench's non-white crafts too. At -100 it is only what is guaranteed (one for the orb, as many as the craft or an omen promises); at 100 it is all of them.", "when": {"enabled": true}}
+      }
     }
   }
 }

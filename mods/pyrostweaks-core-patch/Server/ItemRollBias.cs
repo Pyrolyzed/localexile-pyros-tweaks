@@ -129,23 +129,21 @@ public sealed class ItemRollBiasTweak : ITweak
         if (r + m > 0) roll.RareChance = r / (r + m); else roll.UniquePoolWeight = 0;
     }
 
-    static double Moved(double share, double bias) =>
-        bias >= 1 ? share > 1 - 1e-12 ? 1 : 0 : bias > 0 ? 1 - Math.Pow(1 - share, 1 - bias)
-        : bias <= -1 ? share <= 0 ? 0 : 1 : Math.Pow(share, 1 + bias);
-
     /// <summary>Moves the weights towards the higher levels (or the lower ones); their total and the split within a level stay.</summary>
     internal static void Reweigh(double[] weights, IReadOnlyList<int> levels, double bias)
     {
         double total = weights.Sum();
         if (bias == 0 || !(total > 0)) return;
-        double below = 0, moved = 0;
-        foreach (var tier in Enumerable.Range(0, weights.Length).Where(i => weights[i] > 0).GroupBy(i => levels[i]).OrderBy(g => g.Key).ToList())
+        var tiers = Enumerable.Range(0, weights.Length).Where(i => weights[i] > 0).GroupBy(i => levels[i]).OrderBy(g => g.Key).Select(g => g.ToArray()).ToList();
+        // Added up from the favoured end, where the shares can be too small to be seen from the other one.
+        if (bias > 0) tiers.Reverse();
+        double kept = 1 - Math.Min(1, Math.Abs(bias)), sum = 0, moved = 0;
+        for (int n = 0; n < tiers.Count; n++)
         {
-            double own = tier.Sum(i => weights[i]);
-            below += own;
-            // The last one ends at exactly 1, whatever the additions lost.
-            double to = Moved(below >= total * (1 - 1e-9) ? 1 : below / total, bias);
-            foreach (int i in tier) weights[i] *= (to - moved) * total / own;
+            double own = tiers[n].Sum(i => weights[i]);
+            sum += own;
+            double to = n == tiers.Count - 1 ? 1 : Math.Min(1, Math.Pow(sum / total, kept));
+            foreach (int i in tiers[n]) weights[i] *= (to - moved) * total / own;
             moved = to;
         }
     }
